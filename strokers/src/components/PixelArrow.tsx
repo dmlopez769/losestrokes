@@ -1,0 +1,70 @@
+import React from 'react';
+
+/** Pixel chevron matching the Figma menu cursor */
+export const PixelArrow: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <svg
+    className={`pixel-arrow ${className}`.trim()}
+    width="26"
+    height="26"
+    viewBox="0 0 26 26"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden
+  >
+    <g fill="currentColor">
+      <rect x="5" y="2" width="2" height="2" />
+      <rect x="7" y="2" width="2" height="2" />
+      <rect x="9" y="2" width="2" height="2" />
+      <rect x="11" y="2" width="2" height="2" />
+      <rect x="5" y="4" width="2" height="2" />
+      <rect x="7" y="4" width="2" height="2" />
+      <rect x="9" y="4" width="2" height="2" />
+      <rect x="11" y="4" width="2" height="2" />
+      <rect x="13" y="4" width="2" height="2" />
+      <rect x="7" y="6" width="2" height="2" />
+      <rect x="9" y="6" width="2" height="2" />
+      <rect x="11" y="6" width="2" height="2" />
+      <rect x="13" y="6" width="2" height="2" />
+      <rect x="15" y="6" width="2" height="2" />
+      <rect x="9" y="8" width="2" height="2" />
+      <rect x="11" y="8" width="2" height="2" />
+      <rect x="13" y="8" width="2" height="2" />
+      <rect x="15" y="8" width="2" height="2" />
+      <rect x="17" y="8" width="2" height="2" />
+      <rect x="11" y="10" width="2" height="2" />
+      <rect x="13" y="10" width="2" height="2" />
+      <rect x="15" y="10" width="2" height="2" />
+      <rect x="17" y="10" width="2" height="2" />
+      <rect x="19" y="10" width="2" height="2" />
+      <rect x="13" y="12" width="2" height="2" />
+      <rect x="15" y="12" width="2" height="2" />
+      <rect x="17" y="12" width="2" height="2" />
+      <rect x="19" y="12" width="2" height="2" />
+      <rect x="21" y="12" width="2" height="2" />
+      <rect x="11" y="14" width="2" height="2" />
+      <rect x="13" y="14" width="2" height="2" />
+      <rect x="15" y="14" width="2" height="2" />
+      <rect x="17" y="14" width="2" height="2" />
+      <rect x="19" y="14" width="2" height="2" />
+      <rect x="9" y="16" width="2" height="2" />
+      <rect x="11" y="16" width="2" height="2" />
+      <rect x="13" y="16" width="2" height="2" />
+      <rect x="15" y="16" width="2" height="2" />
+      <rect x="17" y="16" width="2" height="2" />
+      <rect x="7" y="18" width="2" height="2" />
+      <rect x="9" y="18" width="2" height="2" />
+      <rect x="11" y="18" width="2" height="2" />
+      <rect x="13" y="18" width="2" height="2" />
+      <rect x="15" y="18" width="2" height="2" />
+      <rect x="5" y="20" width="2" height="2" />
+      <rect x="7" y="20" width="2" height="2" />
+      <rect x="9" y="20" width="2" height="2" />
+      <rect x="11" y="20" width="2" height="2" />
+      <rect x="13" y="20" width="2" height="2" />
+      <rect x="5" y="22" width="2" height="2" />
+      <rect x="7" y="22" width="2" height="2" />
+      <rect x="9" y="22" width="2" height="2" />
+      <rect x="11" y="22" width="2" height="2" />
+    </g>
+  </svg>
+);

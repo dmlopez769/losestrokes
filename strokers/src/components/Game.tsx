@@ -1,265 +1,261 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, GameSettings } from '../types';
 import { getRandomSongs, getDistractors } from '../utils/api';
+import { StrokesLogo } from './StrokesLogo';
 
 interface GameProps {
-    allSongs: Song[];
-    settings: GameSettings;
-    onGameOver: (score: number) => void;
-    onExit: () => void;
+  allSongs: Song[];
+  settings: GameSettings;
+  onGameOver: (score: number) => void;
+  onExit: () => void;
 }
 
 export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onExit }) => {
-    const [gameSongs, setGameSongs] = useState<Song[]>([]);
-    const [currentIndex, setCurrentIndex] = useState(0);
-    const [score, setScore] = useState(0);
-    const [lives, setLives] = useState(settings.maxLives);
+  const [gameSongs, setGameSongs] = useState<Song[]>([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(settings.maxLives);
 
-    // Visual state for timer
-    const [displayTime, setDisplayTime] = useState(settings.timePerSong);
-    const [progress, setProgress] = useState(100);
+  const [displayTime, setDisplayTime] = useState(settings.timePerSong);
+  const [progress, setProgress] = useState(100);
 
-    const [options, setOptions] = useState<Song[]>([]);
-    const [gameState, setGameState] = useState<'loading' | 'countdown' | 'playing' | 'feedback'>('loading');
-    const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
-    const [selectedId, setSelectedId] = useState<number | null>(null);
-    const [startCountdown, setStartCountdown] = useState(3);
+  const [options, setOptions] = useState<Song[]>([]);
+  const [gameState, setGameState] = useState<'loading' | 'countdown' | 'playing' | 'feedback'>('loading');
+  const [feedback, setFeedback] = useState<'correct' | 'wrong' | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [startCountdown, setStartCountdown] = useState(3);
+  const [earnedPts, setEarnedPts] = useState(0);
 
-    const audioRef = useRef<HTMLAudioElement | null>(null);
-    const rafRef = useRef<number | null>(null);
-    const startTimeRef = useRef<number | null>(null);
-    const durationRef = useRef(settings.timePerSong * 1000);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const startTimeRef = useRef<number | null>(null);
+  const durationRef = useRef(settings.timePerSong * 1000);
+  const livesRef = useRef(settings.maxLives);
+  const scoreRef = useRef(0);
 
-    // Initialize game
-    useEffect(() => {
-        if (allSongs.length > 0) {
-            const selected = getRandomSongs(allSongs, settings.songCount);
-            setGameSongs(selected);
-            setGameState('countdown');
-        }
-    }, [allSongs, settings.songCount]);
+  useEffect(() => {
+    livesRef.current = lives;
+  }, [lives]);
 
-    // Start Countdown Logic
-    useEffect(() => {
-        if (gameState === 'countdown') {
-            if (startCountdown > 0) {
-                const timer = setTimeout(() => setStartCountdown(c => c - 1), 1000);
-                return () => clearTimeout(timer);
-            } else {
-                setGameState('playing');
-            }
-        }
-    }, [gameState, startCountdown]);
+  useEffect(() => {
+    scoreRef.current = score;
+  }, [score]);
 
-    // Setup current round options
-    useEffect(() => {
-        if (gameSongs.length > 0 && currentIndex < gameSongs.length) {
-            const current = gameSongs[currentIndex];
-            const distractors = getDistractors(allSongs, current, 3);
-            const allOptions = [...distractors, current].sort(() => 0.5 - Math.random());
-            setOptions(allOptions);
+  useEffect(() => {
+    if (allSongs.length > 0) {
+      const selected = getRandomSongs(allSongs, settings.songCount);
+      setGameSongs(selected);
+      setGameState('countdown');
+    }
+  }, [allSongs, settings.songCount]);
 
-            // Reset timer visuals
-            setDisplayTime(settings.timePerSong);
-            setProgress(100);
-            setFeedback(null);
-            setSelectedId(null);
+  useEffect(() => {
+    if (gameState === 'countdown') {
+      if (startCountdown > 0) {
+        const timer = setTimeout(() => setStartCountdown((c) => c - 1), 1000);
+        return () => clearTimeout(timer);
+      }
+      setGameState('playing');
+    }
+  }, [gameState, startCountdown]);
 
-            // Reset refs
-            startTimeRef.current = null;
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
-        }
-    }, [currentIndex, gameSongs, allSongs, settings.timePerSong]);
+  useEffect(() => {
+    if (gameSongs.length > 0 && currentIndex < gameSongs.length) {
+      const current = gameSongs[currentIndex];
+      const distractors = getDistractors(allSongs, current, 3);
+      const allOptions = [...distractors, current].sort(() => 0.5 - Math.random());
+      setOptions(allOptions);
 
-    // Audio & Timer Logic
-    useEffect(() => {
-        const audio = audioRef.current;
-        if (!audio) return;
+      setDisplayTime(settings.timePerSong);
+      setProgress(100);
+      setFeedback(null);
+      setSelectedId(null);
+      setEarnedPts(0);
 
-        const handlePlay = () => {
-            if (gameState !== 'playing') return;
+      startTimeRef.current = null;
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    }
+  }, [currentIndex, gameSongs, allSongs, settings.timePerSong]);
 
-            startTimeRef.current = Date.now();
-            durationRef.current = settings.timePerSong * 1000;
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
 
-            const tick = () => {
-                if (!startTimeRef.current) return;
+    const handlePlay = () => {
+      if (gameState !== 'playing') return;
 
-                const elapsed = Date.now() - startTimeRef.current;
-                const remaining = Math.max(0, durationRef.current - elapsed);
+      startTimeRef.current = Date.now();
+      durationRef.current = settings.timePerSong * 1000;
 
-                // Update visuals
-                setDisplayTime(Math.ceil(remaining / 1000));
-                setProgress((remaining / durationRef.current) * 100);
+      const tick = () => {
+        if (!startTimeRef.current) return;
 
-                if (remaining <= 0) {
-                    handleGuess(-1); // Time's up
-                } else {
-                    rafRef.current = requestAnimationFrame(tick);
-                }
-            };
+        const elapsed = Date.now() - startTimeRef.current;
+        const remaining = Math.max(0, durationRef.current - elapsed);
 
-            rafRef.current = requestAnimationFrame(tick);
-        };
+        setDisplayTime(Math.ceil(remaining / 1000));
+        setProgress((remaining / durationRef.current) * 100);
 
-        if (gameState === 'playing' && gameSongs[currentIndex]) {
-            audio.src = gameSongs[currentIndex].previewUrl;
-            audio.addEventListener('play', handlePlay);
-            audio.play().catch(e => console.log('Audio play failed', e));
+        if (remaining <= 0) {
+          handleGuess(-1);
         } else {
-            audio.pause();
-            audio.removeEventListener('play', handlePlay);
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
+          rafRef.current = requestAnimationFrame(tick);
         }
+      };
 
-        return () => {
-            audio.removeEventListener('play', handlePlay);
-            if (rafRef.current) cancelAnimationFrame(rafRef.current);
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [gameState, currentIndex, gameSongs, settings.timePerSong]);
-
-    const handleGuess = (trackId: number) => {
-        if (gameState !== 'playing') return;
-
-        // Stop timer immediately
-        if (rafRef.current) cancelAnimationFrame(rafRef.current);
-        if (audioRef.current) audioRef.current.pause();
-
-        const current = gameSongs[currentIndex];
-        const isCorrect = trackId === current.trackId;
-
-        setSelectedId(trackId);
-        setGameState('feedback');
-
-        if (isCorrect) {
-            // Calculate score based on precise remaining time ratio
-            const remainingRatio = progress / 100;
-            const timeBonus = Math.floor(remainingRatio * settings.timePerSong * 10);
-            setScore(s => s + timeBonus + 100);
-            setFeedback('correct');
-        } else {
-            setLives(l => l - 1);
-            setFeedback('wrong');
-        }
-
-        // Buffer before next song
-        setTimeout(() => {
-            if (!isCorrect && lives <= 1) {
-                onGameOver(score);
-            } else if (currentIndex >= gameSongs.length - 1) {
-                // Add score for last round if correct
-                // (Already added above, just passing total score)
-                onGameOver(score + (isCorrect ? Math.floor((progress / 100) * settings.timePerSong * 10) + 100 : 0));
-            } else {
-                setCurrentIndex(i => i + 1);
-                setGameState('playing');
-            }
-        }, 2000);
+      rafRef.current = requestAnimationFrame(tick);
     };
 
-    if (gameState === 'loading') {
-        return <div className="container">LOADING...</div>;
+    if (gameState === 'playing' && gameSongs[currentIndex]) {
+      audio.src = gameSongs[currentIndex].previewUrl;
+      audio.addEventListener('play', handlePlay);
+      audio.play().catch((e) => console.log('Audio play failed', e));
+    } else {
+      audio.pause();
+      audio.removeEventListener('play', handlePlay);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
     }
 
-    if (gameState === 'countdown') {
-        return (
-            <div className="container">
-                <div className="retro-box" style={{ fontSize: '120px', border: 'none' }}>
-                    {startCountdown > 0 ? startCountdown : 'GO!'}
-                </div>
-            </div>
-        );
+    return () => {
+      audio.removeEventListener('play', handlePlay);
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, currentIndex, gameSongs, settings.timePerSong]);
+
+  const handleGuess = (trackId: number) => {
+    if (gameState !== 'playing') return;
+
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    if (audioRef.current) audioRef.current.pause();
+
+    const current = gameSongs[currentIndex];
+    const isCorrect = trackId === current.trackId;
+
+    setSelectedId(trackId);
+    setGameState('feedback');
+
+    let nextScore = scoreRef.current;
+    let nextLives = livesRef.current;
+
+    if (isCorrect) {
+      const remainingRatio = progress / 100;
+      const timeBonus = Math.floor(remainingRatio * settings.timePerSong * 10);
+      const pts = timeBonus + 100;
+      nextScore += pts;
+      setEarnedPts(pts);
+      setScore(nextScore);
+      setFeedback('correct');
+    } else {
+      nextLives -= 1;
+      setLives(nextLives);
+      setFeedback('wrong');
     }
 
-    const currentSong = gameSongs[currentIndex];
+    setTimeout(() => {
+      if (!isCorrect && nextLives <= 0) {
+        onGameOver(nextScore);
+      } else if (currentIndex >= gameSongs.length - 1) {
+        onGameOver(nextScore);
+      } else {
+        setCurrentIndex((i) => i + 1);
+        setGameState('playing');
+      }
+    }, 2000);
+  };
 
+  if (gameState === 'loading') {
     return (
-        <div className="container" style={{ position: 'relative' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', maxWidth: '600px', marginBottom: '20px' }}>
-                <div>SCORE: {score}</div>
-                <div>LIVES: {'♥'.repeat(lives)}</div>
-            </div>
-
-            <div className="retro-box" style={{ position: 'relative' }}>
-                <div style={{ fontSize: '48px', marginBottom: '10px' }}>
-                    {displayTime}
-                </div>
-                <div style={{ height: '20px', background: '#333', width: '100%' }}>
-                    <div
-                        style={{
-                            height: '100%',
-                            background: '#fff',
-                            width: `${progress}%`,
-                            // Removed transition for smooth RAF updates
-                        }}
-                    />
-                </div>
-                <div style={{ marginTop: '10px' }}>
-                    SONG {currentIndex + 1} / {gameSongs.length}
-                </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', width: '100%', maxWidth: '800px' }}>
-                {options.map(song => (
-                    <button
-                        key={song.trackId}
-                        onClick={() => handleGuess(song.trackId)}
-                        disabled={gameState !== 'playing'}
-                        style={{
-                            background:
-                                gameState === 'feedback' && song.trackId === currentSong.trackId ? '#fff' :
-                                    selectedId === song.trackId && feedback === 'wrong' ? '#333' : 'transparent',
-                            color:
-                                gameState === 'feedback' && song.trackId === currentSong.trackId ? '#000' :
-                                    selectedId === song.trackId && feedback === 'wrong' ? '#fff' : 'inherit',
-                            borderColor:
-                                gameState === 'feedback' && song.trackId === currentSong.trackId ? '#fff' : 'inherit',
-                            minHeight: '80px'
-                        }}
-                    >
-                        {song.trackName}
-                    </button>
-                ))}
-            </div>
-
-            {/* Centered Popup */}
-            {gameState === 'feedback' && feedback && (
-                <div style={{
-                    position: 'fixed',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%, -50%)',
-                    background: '#000',
-                    border: '4px solid #fff',
-                    padding: '40px',
-                    zIndex: 100,
-                    textAlign: 'center',
-                    minWidth: '300px'
-                }}>
-                    <div style={{
-                        fontSize: '48px',
-                        marginBottom: '10px',
-                        color: feedback === 'correct' ? '#fff' : '#888'
-                    }}>
-                        {feedback === 'correct' ? 'CORRECT!' : 'WRONG!'}
-                    </div>
-                    {feedback === 'correct' && (
-                        <div style={{ fontSize: '24px' }}>
-                            +{Math.floor((progress / 100) * settings.timePerSong * 10) + 100} PTS
-                        </div>
-                    )}
-                </div>
-            )}
-
-            <audio ref={audioRef} />
-
-            <button
-                onClick={onExit}
-                style={{ marginTop: '40px', fontSize: '16px', border: 'none', textDecoration: 'underline' }}
-            >
-                QUIT GAME
-            </button>
-        </div>
+      <div className="countdown-screen">
+        <StrokesLogo size="md" />
+        <p className="ui-label ui-muted">Loading…</p>
+      </div>
     );
+  }
+
+  if (gameState === 'countdown') {
+    return (
+      <div className="countdown-screen">
+        <StrokesLogo size="md" />
+        <h1 className="title-display title-display--sm">What The Strokes?</h1>
+        <div className="countdown-num">{startCountdown > 0 ? startCountdown : 'GO!'}</div>
+      </div>
+    );
+  }
+
+  const currentSong = gameSongs[currentIndex];
+
+  return (
+    <div className="play-layout">
+      <StrokesLogo size="bg" />
+
+      <div className="hud" style={{ position: 'relative', zIndex: 1 }}>
+        <div className="hud__brand">
+          <StrokesLogo size="sm" />
+          <span>Score: {score}</span>
+        </div>
+        <div className="lives">♥ {lives}</div>
+      </div>
+
+      <div className="timer-panel" style={{ position: 'relative', zIndex: 1 }}>
+        <div className="timer-value">{displayTime}</div>
+        <div className="timer-bar">
+          <div className="timer-bar__fill" style={{ width: `${progress}%` }} />
+        </div>
+        <div className="timer-meta">
+          Song {currentIndex + 1} / {gameSongs.length}
+        </div>
+      </div>
+
+      <div className="option-grid" style={{ position: 'relative', zIndex: 1 }}>
+        {options.map((song) => {
+          let cls = 'guess-btn';
+          if (gameState === 'feedback' && song.trackId === currentSong.trackId) {
+            cls += ' is-correct';
+          } else if (selectedId === song.trackId && feedback === 'wrong') {
+            cls += ' is-wrong';
+          }
+
+          return (
+            <button
+              key={song.trackId}
+              type="button"
+              className={cls}
+              onClick={() => handleGuess(song.trackId)}
+              disabled={gameState !== 'playing'}
+            >
+              {song.trackName}
+            </button>
+          );
+        })}
+      </div>
+
+      {gameState === 'feedback' && feedback && (
+        <div className="feedback-modal">
+          <div className="feedback-card">
+            <div className={`feedback-card__title is-${feedback}`}>
+              {feedback === 'correct' ? 'Correct!' : 'Wrong!'}
+            </div>
+            {feedback === 'correct' && (
+              <div className="feedback-card__pts">+{earnedPts} pts</div>
+            )}
+            {feedback === 'wrong' && currentSong && (
+              <div className="feedback-card__pts">{currentSong.trackName}</div>
+            )}
+          </div>
+        </div>
+      )}
+
+      <audio ref={audioRef} />
+
+      <button
+        type="button"
+        className="btn-ghost"
+        onClick={onExit}
+        style={{ marginTop: '40px', position: 'relative', zIndex: 1 }}
+      >
+        Quit Game
+      </button>
+    </div>
+  );
 };
