@@ -88,7 +88,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         goHome();
         return;
       }
-      if (e.key === 'Backspace' || e.key === 'ArrowUp') {
+      if (e.key === 'Backspace') {
         e.preventDefault();
         stepBack();
         return;
