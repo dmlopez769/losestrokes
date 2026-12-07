@@ -16,6 +16,7 @@ function App() {
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [allSongs, setAllSongs] = useState<Song[]>([]);
   const [lastScore, setLastScore] = useState<number | undefined>(undefined);
+  const [cleared, setCleared] = useState(false);
 
   // Preload songs on mount
   useEffect(() => {
@@ -30,8 +31,9 @@ function App() {
     setView('playing');
   };
 
-  const handleGameOver = (score: number) => {
+  const handleGameOver = (score: number, didClear: boolean) => {
     setLastScore(score);
+    setCleared(didClear);
     setView('leaderboard');
   };
 
@@ -60,7 +62,9 @@ function App() {
       {view === 'leaderboard' && (
         <Leaderboard
           currentScore={lastScore}
+          cleared={cleared}
           onClose={() => setView('menu')}
+          onPlayAgain={handleStartGame}
         />
       )}
     </>

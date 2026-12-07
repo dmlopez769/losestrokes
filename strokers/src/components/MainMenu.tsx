@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { GameSettings } from '../types';
 import { GameShell } from './GameShell';
 import { PixelArrow } from './PixelArrow';
+import { ControlHints } from './ControlHints';
 
 interface MainMenuProps {
   settings: GameSettings;
@@ -10,13 +11,24 @@ interface MainMenuProps {
   onViewLeaderboard: () => void;
 }
 
-const SONG_OPTIONS = [5, 10, 15, 20];
-const TIME_OPTIONS = [5, 10, 15, 20];
-const LIVES_OPTIONS = [3, 5, 8, 10];
+interface RowDef {
+  field: keyof GameSettings;
+  label: string;
+  options: number[];
+}
+
+const ROWS: RowDef[] = [
+  { field: 'songCount', label: 'Songs to guess', options: [5, 10, 15, 20] },
+  { field: 'timePerSong', label: 'Time per song', options: [5, 10, 15, 20] },
+  { field: 'maxLives', label: 'Max lives', options: [3, 5, 8, 10] },
+];
+
+/** The step after the last row: the START / BACK buttons. */
+const BUTTON_STEP = ROWS.length;
 
 type MenuScreen = 'home' | 'settings';
 type HomeFocus = 'start' | 'leaderboard';
-type SettingsFocus = 'songs' | 'time' | 'lives' | 'start';
+type ButtonFocus = 'start' | 'back';
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   settings,
@@ -24,164 +36,193 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   onStart,
   onViewLeaderboard,
 }) => {
-  const [screen, setScreen] = useState<MenuScreen>('home');
+  const [screen, setScreenState] = useState<MenuScreen>('home');
   const [homeFocus, setHomeFocus] = useState<HomeFocus>('start');
-  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>('songs');
+  // Settings are picked one row at a time: rows before `step` are locked in,
+  // the row at `step` is being picked, rows after it are still dim.
+  const [step, setStepState] = useState(0);
+  const [buttonFocus, setButtonFocus] = useState<ButtonFocus>('start');
 
-  const setField = (field: keyof GameSettings, value: number) => {
-    onSettingsChange({ ...settings, [field]: value });
+  // Mirrored in refs so fast repeated key presses (before React re-renders
+  // and the key handler is re-attached) still each count.
+  const screenRef = useRef(screen);
+  const stepRef = useRef(step);
+  const setScreen = (s: MenuScreen) => {
+    screenRef.current = s;
+    setScreenState(s);
+  };
+  const setStep = (n: number) => {
+    stepRef.current = n;
+    setStepState(n);
+  };
+
+  const openSettings = () => {
+    setStep(0);
+    setButtonFocus('start');
+    setScreen('settings');
+  };
+  const goHome = () => setScreen('home');
+  const stepBack = () => {
+    if (stepRef.current === 0) goHome();
+    else setStep(stepRef.current - 1);
   };
 
   useEffect(() => {
-    const applyField = (field: keyof GameSettings, value: number) => {
-      onSettingsChange({ ...settings, [field]: value });
-    };
-
     const onKey = (e: KeyboardEvent) => {
+      const screen = screenRef.current;
+      const step = stepRef.current;
       if (screen === 'home') {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           setHomeFocus((f) => (f === 'start' ? 'leaderboard' : 'start'));
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (homeFocus === 'start') setScreen('settings');
+          if (homeFocus === 'start') openSettings();
           else onViewLeaderboard();
         }
         return;
       }
 
-      const order: SettingsFocus[] = ['songs', 'time', 'lives', 'start'];
-      const idx = order.indexOf(settingsFocus);
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        goHome();
+        return;
+      }
+      if (e.key === 'Backspace' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        stepBack();
+        return;
+      }
 
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setSettingsFocus(order[Math.min(order.length - 1, idx + 1)]);
-      } else if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setSettingsFocus(order[Math.max(0, idx - 1)]);
-      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (step === BUTTON_STEP) {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          setButtonFocus((f) => (f === 'start' ? 'back' : 'start'));
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (buttonFocus === 'start') onStart();
+          else goHome();
+        }
+        return;
+      }
+
+      const row = ROWS[step];
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
         const dir = e.key === 'ArrowRight' ? 1 : -1;
-        if (settingsFocus === 'songs') {
-          const i = SONG_OPTIONS.indexOf(settings.songCount);
-          const next = SONG_OPTIONS[Math.max(0, Math.min(SONG_OPTIONS.length - 1, (i < 0 ? 0 : i) + dir))];
-          applyField('songCount', next);
-        } else if (settingsFocus === 'time') {
-          const i = TIME_OPTIONS.indexOf(settings.timePerSong);
-          const next = TIME_OPTIONS[Math.max(0, Math.min(TIME_OPTIONS.length - 1, (i < 0 ? 0 : i) + dir))];
-          applyField('timePerSong', next);
-        } else if (settingsFocus === 'lives') {
-          const i = LIVES_OPTIONS.indexOf(settings.maxLives);
-          const next = LIVES_OPTIONS[Math.max(0, Math.min(LIVES_OPTIONS.length - 1, (i < 0 ? 0 : i) + dir))];
-          applyField('maxLives', next);
-        }
+        const i = Math.max(0, row.options.indexOf(settings[row.field]));
+        const next = row.options[Math.max(0, Math.min(row.options.length - 1, i + dir))];
+        onSettingsChange({ ...settings, [row.field]: next });
       } else if (e.key === 'Enter' || e.key === ' ') {
+        // The only way forward: lock this row in.
         e.preventDefault();
-        if (settingsFocus === 'start') onStart();
-      } else if (e.key === 'Escape' || e.key === 'Backspace') {
-        e.preventDefault();
-        setScreen('home');
+        setStep(step + 1);
       }
     };
 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [screen, homeFocus, settingsFocus, settings, onSettingsChange, onStart, onViewLeaderboard]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen, homeFocus, step, buttonFocus, settings, onSettingsChange, onStart, onViewLeaderboard]);
+
+  const title = (
+    <h1 className="title-display">
+      <img
+        className="title-mark"
+        src={`${process.env.PUBLIC_URL}/assets/title-what-the-strokes.png`}
+        alt="What The Strokes?"
+        draggable={false}
+      />
+    </h1>
+  );
+
+  if (screen === 'home') {
+    return (
+      <GameShell>
+        {title}
+        <div className="menu-stack">
+          <button
+            type="button"
+            className={`menu-item ${homeFocus === 'start' ? 'is-active' : 'is-dim'}`}
+            onMouseEnter={() => setHomeFocus('start')}
+            onClick={openSettings}
+          >
+            <PixelArrow />
+            Insert Coin (Start)
+          </button>
+          <button
+            type="button"
+            className={`menu-item ${homeFocus === 'leaderboard' ? 'is-active' : 'is-dim'}`}
+            onMouseEnter={() => setHomeFocus('leaderboard')}
+            onClick={onViewLeaderboard}
+          >
+            <PixelArrow />
+            Leaderboard
+          </button>
+        </div>
+        <ControlHints
+          hints={[
+            { keys: ['↑', '↓'], label: 'Move' },
+            { keys: ['Enter'], label: 'Select' },
+          ]}
+        />
+      </GameShell>
+    );
+  }
 
   return (
     <GameShell>
-      <div>
-        <h1 className="title-display">
-          <img
-            className="title-mark"
-            src={`${process.env.PUBLIC_URL}/assets/title-what-the-strokes.png`}
-            alt="What The Strokes?"
-            draggable={false}
+      {title}
+
+      <div className="settings-block">
+        {ROWS.map((row, i) => (
+          <SettingRow
+            key={row.field}
+            label={row.label}
+            options={row.options}
+            value={settings[row.field]}
+            state={i < step ? 'done' : i === step ? 'picking' : 'locked'}
+            onPick={(v) => {
+              onSettingsChange({ ...settings, [row.field]: v });
+              // Clicking in the row being picked also locks it in.
+              if (i === step) setStep(step + 1);
+            }}
           />
-        </h1>
+        ))}
+
+        <div className={`arcade-btns ${step === BUTTON_STEP ? '' : 'is-locked'}`}>
+          {(['start', 'back'] as ButtonFocus[]).map((b) => (
+            <button
+              key={b}
+              type="button"
+              disabled={step !== BUTTON_STEP}
+              className={`arcade-btn ${step === BUTTON_STEP && buttonFocus === b ? 'is-hot' : ''}`}
+              onMouseEnter={() => setButtonFocus(b)}
+              onClick={b === 'start' ? onStart : goHome}
+            >
+              {b === 'start' ? 'Start' : 'Back'}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {screen === 'home' ? (
-        <>
-          <div className="menu-stack" style={{ marginTop: 'auto', marginBottom: '8px' }}>
-            <button
-              type="button"
-              className={`menu-item ${homeFocus === 'start' ? 'is-active' : 'is-dim'}`}
-              onMouseEnter={() => setHomeFocus('start')}
-              onFocus={() => setHomeFocus('start')}
-              onClick={() => setScreen('settings')}
-            >
-              <PixelArrow />
-              Insert Coin (Start)
-            </button>
-            <button
-              type="button"
-              className={`menu-item ${homeFocus === 'leaderboard' ? 'is-active' : 'is-dim'}`}
-              onMouseEnter={() => setHomeFocus('leaderboard')}
-              onFocus={() => setHomeFocus('leaderboard')}
-              onClick={onViewLeaderboard}
-            >
-              <PixelArrow />
-              Leaderboard
-            </button>
-          </div>
-          <div className="footer-note">© Strokers Corp — Guess The Strokes</div>
-        </>
-      ) : (
-        <>
-          <div className="settings-block">
-            <SettingRow
-              label="Songs to guess"
-              options={SONG_OPTIONS}
-              value={settings.songCount}
-              active={settingsFocus === 'songs'}
-              blockHighlight
-              onFocus={() => setSettingsFocus('songs')}
-              onSelect={(v) => {
-                setSettingsFocus('songs');
-                setField('songCount', v);
-              }}
-            />
-            <SettingRow
-              label="Time per song"
-              options={TIME_OPTIONS}
-              value={settings.timePerSong}
-              active={settingsFocus === 'time'}
-              onFocus={() => setSettingsFocus('time')}
-              onSelect={(v) => {
-                setSettingsFocus('time');
-                setField('timePerSong', v);
-              }}
-            />
-            <SettingRow
-              label="Max lives"
-              options={LIVES_OPTIONS}
-              value={settings.maxLives}
-              active={settingsFocus === 'lives'}
-              onFocus={() => setSettingsFocus('lives')}
-              onSelect={(v) => {
-                setSettingsFocus('lives');
-                setField('maxLives', v);
-              }}
-            />
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '20px' }}>
-            <button
-              type="button"
-              className={`btn-start ${settingsFocus === 'start' ? 'is-hot' : ''}`}
-              onMouseEnter={() => setSettingsFocus('start')}
-              onFocus={() => setSettingsFocus('start')}
-              onClick={onStart}
-            >
-              Start
-            </button>
-            <button type="button" className="btn-ghost" onClick={() => setScreen('home')}>
-              Back
-            </button>
-          </div>
-        </>
-      )}
+      <ControlHints
+        hints={
+          step === BUTTON_STEP
+            ? [
+                { keys: ['←', '→'], label: 'Move' },
+                { keys: ['Enter'], label: 'Select' },
+                { keys: ['⌫'], label: 'Edit', onClick: stepBack },
+                { keys: ['Esc'], label: 'Menu', onClick: goHome },
+              ]
+            : [
+                { keys: ['←', '→'], label: 'Change' },
+                { keys: ['Enter'], label: 'Lock in' },
+                { keys: ['⌫'], label: 'Back', onClick: stepBack },
+                { keys: ['Esc'], label: 'Menu', onClick: goHome },
+              ]
+        }
+      />
     </GameShell>
   );
 };
@@ -190,43 +231,26 @@ interface SettingRowProps {
   label: string;
   options: number[];
   value: number;
-  active: boolean;
-  blockHighlight?: boolean;
-  onFocus: () => void;
-  onSelect: (value: number) => void;
+  state: 'done' | 'picking' | 'locked';
+  onPick: (value: number) => void;
 }
 
-const SettingRow: React.FC<SettingRowProps> = ({
-  label,
-  options,
-  value,
-  active,
-  blockHighlight = false,
-  onFocus,
-  onSelect,
-}) => (
-  <div
-    className={`settings-row ${active ? '' : 'is-inactive'}`}
-    onMouseEnter={onFocus}
-  >
+const SettingRow: React.FC<SettingRowProps> = ({ label, options, value, state, onPick }) => (
+  <div className={`settings-row is-${state}`}>
     <p className="ui-label">{label}</p>
     <div className="settings-options" role="group" aria-label={label}>
-      {options.map((opt) => {
-        const selected = opt === value;
-        return (
-          <button
-            key={opt}
-            type="button"
-            className={`option-chip ${selected ? 'is-selected' : ''} ${
-              selected && blockHighlight && active ? 'has-block' : ''
-            }`}
-            onClick={() => onSelect(opt)}
-            onFocus={onFocus}
-          >
-            {opt}
-          </button>
-        );
-      })}
+      {options.map((opt) => (
+        <button
+          key={opt}
+          type="button"
+          tabIndex={-1}
+          disabled={state === 'locked'}
+          className={`option-chip ${opt === value ? 'is-selected' : ''}`}
+          onClick={() => onPick(opt)}
+        >
+          {opt}
+        </button>
+      ))}
     </div>
   </div>
 );

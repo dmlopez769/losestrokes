@@ -1,107 +1,191 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScoreEntry } from '../types';
 import { saveScore, getLeaderboard } from '../utils/storage';
-import { GameShell } from './GameShell';
+import { PixelArrow } from './PixelArrow';
+import { ControlHints, Hint } from './ControlHints';
 
 interface LeaderboardProps {
+  /** Set when arriving from a finished game; unset when opened from the menu. */
   currentScore?: number;
+  cleared?: boolean;
   onClose: () => void;
+  onPlayAgain: () => void;
 }
 
-export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, onClose }) => {
-  const [name, setName] = useState('');
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const TABLE_SIZE = 10;
+const ORDINALS = ['1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH', '10TH'];
+
+const pad = (n: number) => String(n).padStart(6, '0');
+
+function makesTheBoard(score: number, scores: ScoreEntry[]) {
+  if (score <= 0) return false;
+  return scores.length < TABLE_SIZE || score > scores[scores.length - 1].score;
+}
+
+export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared, onClose, onPlayAgain }) => {
+  const fromGame = currentScore !== undefined;
   const [scores, setScores] = useState<ScoreEntry[]>(getLeaderboard());
-  const [saved, setSaved] = useState(false);
+  const [entering, setEntering] = useState(() => fromGame && makesTheBoard(currentScore!, getLeaderboard()));
+  const [initials, setInitials] = useState([0, 0, 0]); // indexes into LETTERS
+  const [slot, setSlot] = useState(0);
+  const [savedDate, setSavedDate] = useState<number | null>(null);
 
-  const handleSave = () => {
-    if (name.length !== 3 || currentScore === undefined) return;
+  const menu = fromGame
+    ? [
+        { label: 'Play again', run: onPlayAgain },
+        { label: 'Main menu', run: onClose },
+      ]
+    : [{ label: 'Main menu', run: onClose }];
+  const [menuFocus, setMenuFocus] = useState(0);
 
-    const newEntry: ScoreEntry = {
-      name: name.toUpperCase(),
-      score: currentScore,
-      date: Date.now(),
-    };
-
-    saveScore(newEntry);
+  const save = () => {
+    const date = Date.now();
+    saveScore({ name: initials.map((i) => LETTERS[i]).join(''), score: currentScore!, date });
     setScores(getLeaderboard());
-    setSaved(true);
+    setSavedDate(date);
+    setEntering(false);
   };
 
-  const isHighScore = currentScore !== undefined && !saved;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (entering) {
+        const shift = (d: number) =>
+          setInitials((arr) => arr.map((v, i) => (i === slot ? (v + d + LETTERS.length) % LETTERS.length : v)));
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          shift(1);
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          shift(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          setSlot((s) => Math.min(2, s + 1));
+        } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+          e.preventDefault();
+          setSlot((s) => Math.max(0, s - 1));
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (slot < 2) setSlot(slot + 1);
+          else save();
+        } else if (/^[a-z]$/i.test(e.key)) {
+          // Typing letters works too.
+          e.preventDefault();
+          const idx = LETTERS.indexOf(e.key.toUpperCase());
+          setInitials((arr) => arr.map((v, i) => (i === slot ? idx : v)));
+          setSlot((s) => Math.min(2, s + 1));
+        }
+        return;
+      }
+
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMenuFocus((f) => (f + (e.key === 'ArrowDown' ? 1 : -1) + menu.length) % menu.length);
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        menu[menuFocus].run();
+      } else if (e.key === 'Escape' || e.key === 'Backspace') {
+        e.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  const hints: Hint[] = entering
+    ? [
+        { keys: ['↑', '↓'], label: 'Letter' },
+        { keys: ['←', '→'], label: 'Slot' },
+        { keys: ['Enter'], label: 'OK' },
+      ]
+    : [
+        { keys: ['↑', '↓'], label: 'Move' },
+        { keys: ['Enter'], label: 'Select' },
+        { keys: ['Esc'], label: 'Menu', onClick: onClose },
+      ];
+
+  const rows = Array.from({ length: TABLE_SIZE }, (_, i) => scores[i]);
 
   return (
-    <GameShell>
-      <div>
-        <h1 className="title-display title-display--sm">High Scores</h1>
-        <img
-          className="title-mark"
-          style={{ width: 'min(100%, 360px)', marginTop: '16px' }}
-          src={`${process.env.PUBLIC_URL}/assets/title-what-the-strokes.png`}
-          alt="What The Strokes?"
-          draggable={false}
-        />
-      </div>
-
-      {isHighScore && (
-        <div className="score-entry">
-          <p className="ui-label">New record</p>
-          <div className="score-entry__value">{currentScore}</div>
-          <p className="ui-label ui-muted">Enter initials</p>
-          <input
-            autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value.slice(0, 3).toUpperCase())}
-            maxLength={3}
-            aria-label="Initials"
-          />
-          <button
-            type="button"
-            className="btn-accent"
-            onClick={handleSave}
-            disabled={name.length < 3}
-          >
-            Save
-          </button>
-        </div>
+    <div className="arcade-screen">
+      {fromGame ? (
+        <>
+          <h1 className={`arcade-title ${cleared ? 'is-clear' : ''}`}>{cleared ? 'All Clear!' : 'Game Over'}</h1>
+          <div className="final-score">
+            <span className="ui-muted">Score</span>
+            <span className="final-score__value">{pad(currentScore!)}</span>
+          </div>
+        </>
+      ) : (
+        <h1 className="arcade-title is-scores">High Scores</h1>
       )}
 
-      <table className="lb-table" style={{ marginTop: isHighScore ? 0 : '48px' }}>
-        <thead>
-          <tr>
-            <th>Rank</th>
-            <th>Name</th>
-            <th>Score</th>
-          </tr>
-        </thead>
-        <tbody>
-          {scores.length === 0 ? (
-            <tr>
-              <td colSpan={3} style={{ textAlign: 'center', padding: '28px 8px' }}>
-                No scores yet
-              </td>
-            </tr>
-          ) : (
-            scores.map((entry, i) => (
-              <tr
-                key={`${entry.name}-${entry.date}-${i}`}
-                className={
-                  currentScore !== undefined && entry.score === currentScore && saved
-                    ? 'is-highlight'
-                    : undefined
-                }
+      {entering ? (
+        <div className="initials">
+          <p className="ui-label initials__prompt">New high score! Enter your initials</p>
+          <div className="initials__slots">
+            {initials.map((letterIdx, i) => (
+              <button
+                key={i}
+                type="button"
+                tabIndex={-1}
+                className={`initials__slot ${i === slot ? 'is-active' : ''}`}
+                onClick={() => setSlot(i)}
               >
-                <td>{i + 1}</td>
-                <td>{entry.name}</td>
-                <td>{entry.score}</td>
+                <span className="initials__caret">▲</span>
+                <span className="initials__letter">{LETTERS[letterIdx]}</span>
+                <span className="initials__caret">▼</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="arcade-btn is-hot" onClick={save}>
+            OK
+          </button>
+        </div>
+      ) : (
+        <>
+          <table className="lb-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Score</th>
+                <th>Name</th>
               </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+            </thead>
+            <tbody>
+              {rows.map((entry, i) => (
+                <tr
+                  key={i}
+                  className={`${entry && entry.date === savedDate ? 'is-highlight' : ''} ${i < 3 ? `is-top is-top-${i + 1}` : ''}`}
+                >
+                  <td>{ORDINALS[i]}</td>
+                  <td>{entry ? pad(entry.score) : '------'}</td>
+                  <td>{entry ? entry.name : '---'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
 
-      <button type="button" className="btn-ghost" onClick={onClose} style={{ marginTop: '32px' }}>
-        Main Menu
-      </button>
-    </GameShell>
+          <div className="menu-stack menu-stack--center">
+            {menu.map((m, i) => (
+              <button
+                key={m.label}
+                type="button"
+                tabIndex={-1}
+                className={`menu-item ${i === menuFocus ? 'is-active' : 'is-dim'}`}
+                onMouseEnter={() => setMenuFocus(i)}
+                onClick={m.run}
+              >
+                <PixelArrow />
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      <ControlHints hints={hints} />
+    </div>
   );
 };
