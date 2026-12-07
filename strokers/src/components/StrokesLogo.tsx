@@ -1,9 +1,11 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 
 interface StrokesLogoProps {
   size?: 'sm' | 'md' | 'lg' | 'bg';
   className?: string;
   alt?: string;
+  /** A key that spins the logo, like clicking it (an unlisted easter egg). */
+  spinKey?: string;
 }
 
 const LOGO_SRC = `${process.env.PUBLIC_URL}/assets/strokes-logo.png`;
@@ -15,6 +17,7 @@ export const StrokesLogo: React.FC<StrokesLogoProps> = ({
   size = 'lg',
   className = '',
   alt = 'The Strokes',
+  spinKey,
 }) => {
   const spinRef = useRef<HTMLDivElement>(null);
 
@@ -26,6 +29,17 @@ export const StrokesLogo: React.FC<StrokesLogoProps> = ({
     void el.offsetWidth; // force reflow so the animation restarts
     el.classList.add('is-spinning');
   };
+
+  useEffect(() => {
+    if (!spinKey) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key.toLowerCase() === spinKey.toLowerCase()) spin();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spinKey]);
 
   // Small and background logos stay flat: the 3D relic only makes sense at display size.
   if (size === 'sm' || size === 'bg') {

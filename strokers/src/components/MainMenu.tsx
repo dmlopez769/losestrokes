@@ -138,7 +138,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   if (screen === 'home') {
     return (
-      <GameShell>
+      <GameShell logoSpinKey="s">
         {title}
         <div className="menu-stack">
           <button
