@@ -7,7 +7,7 @@ import { fetchSongs } from './utils/api';
 
 const DEFAULT_SETTINGS: GameSettings = {
   songCount: 5,
-  timePerSong: 10,
+  timePerSong: 5,
   maxLives: 3,
 };
 
