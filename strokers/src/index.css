@@ -741,6 +741,10 @@ h3 {
   box-shadow: 4px 4px 0 rgba(255, 255, 255, 0.18);
 }
 
+.arcade-btn--wide {
+  flex: 1;
+}
+
 .arcade-btn:disabled {
   opacity: 1;
   cursor: default;
@@ -1286,7 +1290,8 @@ h3 {
 @media (max-width: 900px) {
   .game-shell {
     grid-template-columns: 1fr;
-    padding-bottom: 40px;
+    /* Room for the fixed controls bar, so it never covers START. */
+    padding-bottom: 96px;
   }
 
   .game-shell__content {

@@ -23,12 +23,11 @@ const ROWS: RowDef[] = [
   { field: 'maxLives', label: 'Max lives', options: [3, 5, 8, 10] },
 ];
 
-/** The step after the last row: the START / BACK buttons. */
+/** The step after the last row: the START button. */
 const BUTTON_STEP = ROWS.length;
 
 type MenuScreen = 'home' | 'settings';
 type HomeFocus = 'start' | 'leaderboard';
-type ButtonFocus = 'start' | 'back';
 
 export const MainMenu: React.FC<MainMenuProps> = ({
   settings,
@@ -41,7 +40,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
   // Settings are picked one row at a time: rows before `step` are locked in,
   // the row at `step` is being picked, rows after it are still dim.
   const [step, setStepState] = useState(0);
-  const [buttonFocus, setButtonFocus] = useState<ButtonFocus>('start');
 
   // Mirrored in refs so fast repeated key presses (before React re-renders
   // and the key handler is re-attached) still each count.
@@ -58,7 +56,6 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   const openSettings = () => {
     setStep(0);
-    setButtonFocus('start');
     setScreen('settings');
   };
   const goHome = () => setScreen('home');
@@ -95,13 +92,9 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       }
 
       if (step === BUTTON_STEP) {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          setButtonFocus((f) => (f === 'start' ? 'back' : 'start'));
-        } else if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          if (buttonFocus === 'start') onStart();
-          else goHome();
+          onStart();
         }
         return;
       }
@@ -123,7 +116,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, homeFocus, step, buttonFocus, settings, onSettingsChange, onStart, onViewLeaderboard]);
+  }, [screen, homeFocus, step, settings, onSettingsChange, onStart, onViewLeaderboard]);
 
   const title = (
     <h1 className="title-display">
@@ -191,18 +184,14 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         ))}
 
         <div className={`arcade-btns ${step === BUTTON_STEP ? '' : 'is-locked'}`}>
-          {(['start', 'back'] as ButtonFocus[]).map((b) => (
-            <button
-              key={b}
-              type="button"
-              disabled={step !== BUTTON_STEP}
-              className={`arcade-btn ${step === BUTTON_STEP && buttonFocus === b ? 'is-hot' : ''}`}
-              onMouseEnter={() => setButtonFocus(b)}
-              onClick={b === 'start' ? onStart : goHome}
-            >
-              {b === 'start' ? 'Start' : 'Back'}
-            </button>
-          ))}
+          <button
+            type="button"
+            disabled={step !== BUTTON_STEP}
+            className={`arcade-btn arcade-btn--wide ${step === BUTTON_STEP ? 'is-hot' : ''}`}
+            onClick={onStart}
+          >
+            Start
+          </button>
         </div>
       </div>
 
@@ -210,8 +199,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         hints={
           step === BUTTON_STEP
             ? [
-                { keys: ['←', '→'], label: 'Move' },
-                { keys: ['Enter'], label: 'Select' },
+                { keys: ['Enter'], label: 'Start' },
                 { keys: ['⌫'], label: 'Edit', onClick: stepBack },
                 { keys: ['Esc'], label: 'Menu', onClick: goHome },
               ]
