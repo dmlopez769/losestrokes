@@ -138,6 +138,11 @@ h3 {
   min-height: calc(100dvh - 2 * var(--page-pad));
   max-width: 560px;
   width: 100%;
+  /* Line the bottom of the column up with the bottom of the glow under the
+     logo: the logo is centred in the same row height, and its glow ends 4%
+     above the logo box's bottom. */
+  padding-bottom: max(0px, calc((100vh - 2 * var(--page-pad) - var(--logo-size)) / 2 + var(--logo-size) * 0.04));
+  padding-bottom: max(0px, calc((100dvh - 2 * var(--page-pad) - var(--logo-size)) / 2 + var(--logo-size) * 0.04));
 }
 
 .game-shell__brand {
@@ -1298,6 +1303,7 @@ h3 {
 
   .game-shell__content {
     min-height: auto;
+    padding-bottom: 0;
     gap: 40px;
   }
 
