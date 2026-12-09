@@ -3,6 +3,9 @@ import { GameSettings } from '../types';
 import { GameShell } from './GameShell';
 import { PixelArrow } from './PixelArrow';
 import { ControlHints } from './ControlHints';
+import { crowd, useCrowdMuted } from '../utils/crowd';
+import { sfx } from '../utils/sfx';
+import { useJolt } from './useJolt';
 
 interface MainMenuProps {
   settings: GameSettings;
@@ -29,12 +32,7 @@ const BUTTON_STEP = ROWS.length;
 type MenuScreen = 'home' | 'settings';
 type HomeFocus = 'start' | 'leaderboard';
 
-export const MainMenu: React.FC<MainMenuProps> = ({
-  settings,
-  onSettingsChange,
-  onStart,
-  onViewLeaderboard,
-}) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, onStart, onViewLeaderboard }) => {
   const [screen, setScreenState] = useState<MenuScreen>('home');
   const [homeFocus, setHomeFocus] = useState<HomeFocus>('start');
   // Settings are picked one row at a time: rows before `step` are locked in,
@@ -54,28 +52,59 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     setStepState(n);
   };
 
+  const { bump, joltClass, flash } = useJolt();
+
+  // The title slams in (with a jolt) every time the home screen comes up.
+  useEffect(() => {
+    if (screen === 'home') bump('title');
+  }, [screen, bump]);
+
+  const crowdMuted = useCrowdMuted();
+  const crowdHint = {
+    keys: ['M'],
+    label: crowdMuted ? 'Unmute crowd' : 'Mute crowd',
+    onClick: () => {
+      sfx('select');
+      crowd.toggleMuted();
+    },
+  };
+
   const openSettings = () => {
+    sfx('coin');
     setStep(0);
     setScreen('settings');
   };
-  const goHome = () => setScreen('home');
+  const goHome = () => {
+    sfx('back');
+    setScreen('home');
+  };
   const stepBack = () => {
-    if (stepRef.current === 0) goHome();
-    else setStep(stepRef.current - 1);
+    if (stepRef.current === 0) return goHome();
+    sfx('back');
+    setStep(stepRef.current - 1);
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const screen = screenRef.current;
       const step = stepRef.current;
+      // M mutes the crowd on both menu screens.
+      if (e.key.toLowerCase() === 'm' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        crowdHint.onClick();
+        return;
+      }
       if (screen === 'home') {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
+          sfx('move');
           setHomeFocus((f) => (f === 'start' ? 'leaderboard' : 'start'));
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           if (homeFocus === 'start') openSettings();
-          else onViewLeaderboard();
+          else {
+            sfx('select');
+            onViewLeaderboard();
+          }
         }
         return;
       }
@@ -94,6 +123,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({
       if (step === BUTTON_STEP) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
+          sfx('coin');
           onStart();
         }
         return;
@@ -105,10 +135,13 @@ export const MainMenu: React.FC<MainMenuProps> = ({
         const dir = e.key === 'ArrowRight' ? 1 : -1;
         const i = Math.max(0, row.options.indexOf(settings[row.field]));
         const next = row.options[Math.max(0, Math.min(row.options.length - 1, i + dir))];
+        if (next !== settings[row.field]) sfx('move');
         onSettingsChange({ ...settings, [row.field]: next });
       } else if (e.key === 'Enter' || e.key === ' ') {
         // The only way forward: lock this row in.
         e.preventDefault();
+        sfx('select');
+        bump('lock');
         setStep(step + 1);
       }
     };
@@ -118,10 +151,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen, homeFocus, step, settings, onSettingsChange, onStart, onViewLeaderboard]);
 
+  // Keyed by screen so returning home remounts it and replays the slam.
   const title = (
-    <h1 className="title-display">
+    <h1 key={screen} className="title-display">
       <img
-        className="title-mark"
+        className={`title-mark ${screen === 'home' ? 'slam slam--title' : ''}`}
         src={`${process.env.PUBLIC_URL}/assets/title-what-the-strokes.png`}
         alt="What The Strokes?"
         draggable={false}
@@ -131,89 +165,118 @@ export const MainMenu: React.FC<MainMenuProps> = ({
 
   if (screen === 'home') {
     return (
-      <GameShell logoSpinKey="s">
-        {title}
-        <div className="menu-stack">
-          <button
-            type="button"
-            className={`menu-item ${homeFocus === 'start' ? 'is-active' : 'is-dim'}`}
-            onMouseEnter={() => setHomeFocus('start')}
-            onClick={openSettings}
-          >
-            <PixelArrow />
-            Insert Coin (Start)
-          </button>
-          <button
-            type="button"
-            className={`menu-item ${homeFocus === 'leaderboard' ? 'is-active' : 'is-dim'}`}
-            onMouseEnter={() => setHomeFocus('leaderboard')}
-            onClick={onViewLeaderboard}
-          >
-            <PixelArrow />
-            Leaderboard
-          </button>
-        </div>
-        <ControlHints
-          hints={[
-            { keys: ['↑', '↓'], label: 'Move' },
-            { keys: ['Enter'], label: 'Select' },
-          ]}
-        />
-      </GameShell>
+      <>
+        {flash}
+        <GameShell logoSpinKey="s" className={joltClass}>
+          {title}
+          <div className="menu-stack">
+            <button
+              type="button"
+              className={`menu-item ${homeFocus === 'start' ? 'is-active' : 'is-dim'}`}
+              onMouseEnter={() => {
+                if (homeFocus !== 'start') sfx('move');
+                setHomeFocus('start');
+              }}
+              onClick={openSettings}
+            >
+              <PixelArrow />
+              <FocusLabel active={homeFocus === 'start'}>Insert Coin (Start)</FocusLabel>
+            </button>
+            <button
+              type="button"
+              className={`menu-item ${homeFocus === 'leaderboard' ? 'is-active' : 'is-dim'}`}
+              onMouseEnter={() => {
+                if (homeFocus !== 'leaderboard') sfx('move');
+                setHomeFocus('leaderboard');
+              }}
+              onClick={() => {
+                sfx('select');
+                onViewLeaderboard();
+              }}
+            >
+              <PixelArrow />
+              <FocusLabel active={homeFocus === 'leaderboard'}>Leaderboard</FocusLabel>
+            </button>
+          </div>
+          <ControlHints
+            hints={[{ keys: ['↑', '↓'], label: 'Move' }, { keys: ['Enter'], label: 'Select' }, crowdHint]}
+          />
+        </GameShell>
+      </>
     );
   }
 
   return (
-    <GameShell>
-      {title}
+    <>
+      {flash}
+      <GameShell className={joltClass}>
+        {title}
 
-      <div className="settings-block">
-        {ROWS.map((row, i) => (
-          <SettingRow
-            key={row.field}
-            label={row.label}
-            options={row.options}
-            value={settings[row.field]}
-            state={i < step ? 'done' : i === step ? 'picking' : 'locked'}
-            onPick={(v) => {
-              onSettingsChange({ ...settings, [row.field]: v });
-              // Clicking in the row being picked also locks it in.
-              if (i === step) setStep(step + 1);
-            }}
-          />
-        ))}
+        <div className="settings-block">
+          {ROWS.map((row, i) => (
+            <SettingRow
+              key={row.field}
+              label={row.label}
+              options={row.options}
+              value={settings[row.field]}
+              state={i < step ? 'done' : i === step ? 'picking' : 'locked'}
+              onPick={(v) => {
+                sfx('select');
+                onSettingsChange({ ...settings, [row.field]: v });
+                // Clicking in the row being picked also locks it in.
+                if (i === step) {
+                  bump('lock');
+                  setStep(step + 1);
+                }
+              }}
+            />
+          ))}
 
-        <div className={`arcade-btns ${step === BUTTON_STEP ? '' : 'is-locked'}`}>
-          <button
-            type="button"
-            disabled={step !== BUTTON_STEP}
-            className={`arcade-btn arcade-btn--wide ${step === BUTTON_STEP ? 'is-hot' : ''}`}
-            onClick={onStart}
-          >
-            Start
-          </button>
+          <div className={`arcade-btns ${step === BUTTON_STEP ? '' : 'is-locked'}`}>
+            <button
+              type="button"
+              disabled={step !== BUTTON_STEP}
+              className={`arcade-btn arcade-btn--wide ${step === BUTTON_STEP ? 'is-hot' : ''}`}
+              onClick={() => {
+                sfx('coin');
+                onStart();
+              }}
+            >
+              Start
+            </button>
+          </div>
         </div>
-      </div>
 
-      <ControlHints
-        hints={
-          step === BUTTON_STEP
-            ? [
-                { keys: ['Enter'], label: 'Start' },
-                { keys: ['⌫'], label: 'Edit', onClick: stepBack },
-                { keys: ['Esc'], label: 'Menu', onClick: goHome },
-              ]
-            : [
-                { keys: ['←', '→'], label: 'Change' },
-                { keys: ['Enter'], label: 'Lock in' },
-                { keys: ['⌫'], label: 'Back', onClick: stepBack },
-                { keys: ['Esc'], label: 'Menu', onClick: goHome },
-              ]
-        }
-      />
-    </GameShell>
+        <ControlHints
+          hints={
+            step === BUTTON_STEP
+              ? [
+                  { keys: ['Enter'], label: 'Start' },
+                  { keys: ['⌫'], label: 'Edit', onClick: stepBack },
+                  { keys: ['Esc'], label: 'Menu', onClick: goHome },
+                  crowdHint,
+                ]
+              : [
+                  { keys: ['←', '→'], label: 'Change' },
+                  { keys: ['Enter'], label: 'Lock in' },
+                  { keys: ['⌫'], label: 'Back', onClick: stepBack },
+                  { keys: ['Esc'], label: 'Menu', onClick: goHome },
+                  crowdHint,
+                ]
+          }
+        />
+      </GameShell>
+    </>
   );
 };
+
+/** A menu label that slams in each time it gains focus. */
+const FocusLabel: React.FC<{ active: boolean; children: React.ReactNode }> = ({ active, children }) => (
+  // The key change remounts the span, which restarts the slam.
+  <span key={active ? 'on' : 'off'} className={active ? 'slam slam--xs' : ''}>
+    {children}
+  </span>
+);
 
 interface SettingRowProps {
   label: string;
@@ -223,22 +286,39 @@ interface SettingRowProps {
   onPick: (value: number) => void;
 }
 
-const SettingRow: React.FC<SettingRowProps> = ({ label, options, value, state, onPick }) => (
-  <div className={`settings-row is-${state}`}>
-    <p className="ui-label">{label}</p>
-    <div className="settings-options" role="group" aria-label={label}>
-      {options.map((opt) => (
-        <button
-          key={opt}
-          type="button"
-          tabIndex={-1}
-          disabled={state === 'locked'}
-          className={`option-chip ${opt === value ? 'is-selected' : ''}`}
-          onClick={() => onPick(opt)}
-        >
-          {opt}
-        </button>
-      ))}
+const SettingRow: React.FC<SettingRowProps> = ({ label, options, value, state, onPick }) => {
+  // Only numbers you change slam in, not the ones already set on arrival.
+  // Once the row has changed at all, every new value slams, including a
+  // return to the value it opened with.
+  const prev = useRef(value);
+  const changed = useRef(false);
+  if (prev.current !== value) {
+    prev.current = value;
+    changed.current = true;
+  }
+  return (
+    <div className={`settings-row is-${state}`}>
+      <p className="ui-label">{label}</p>
+      <div className="settings-options" role="group" aria-label={label}>
+        {options.map((opt) => (
+          <button
+            key={opt}
+            type="button"
+            tabIndex={-1}
+            disabled={state === 'locked'}
+            className={`option-chip ${opt === value ? 'is-selected' : ''}`}
+            onClick={() => onPick(opt)}
+          >
+            {opt === value && changed.current ? (
+              <span key={value} className="slam slam--xs">
+                {opt}
+              </span>
+            ) : (
+              opt
+            )}
+          </button>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};

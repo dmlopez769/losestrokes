@@ -4,6 +4,7 @@ import { Game } from './components/Game';
 import { Leaderboard } from './components/Leaderboard';
 import { GameSettings, GameState, Song } from './types';
 import { fetchSongs } from './utils/api';
+import { crowd } from './utils/crowd';
 
 const DEFAULT_SETTINGS: GameSettings = {
   songCount: 5,
@@ -22,6 +23,22 @@ function App() {
   useEffect(() => {
     fetchSongs().then(setAllSongs);
   }, []);
+
+  // Pre-show crowd chatter on every screen except the game itself. Browsers
+  // block audio until the first click or key press, so start it on one.
+  useEffect(() => {
+    const unlock = () => crowd.unlock();
+    window.addEventListener('pointerdown', unlock);
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    crowd.setActive(view !== 'playing');
+  }, [view]);
 
   const handleStartGame = () => {
     if (allSongs.length === 0) {

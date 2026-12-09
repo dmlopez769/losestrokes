@@ -603,35 +603,17 @@ h3 {
 }
 
 .countdown-screen {
+  position: relative;
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: clamp(12px, 2.4vh, 24px);
   text-align: center;
   padding: var(--page-pad);
-}
-
-.countdown-num {
-  font-family: var(--font-display);
-  font-size: clamp(96px, 18vw, 180px);
-  line-height: 1;
-  color: var(--accent);
-  animation: countdown-pulse 0.9s ease-in-out infinite;
-}
-
-@keyframes countdown-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.06);
-    opacity: 0.85;
-  }
+  overflow: hidden;
 }
 
 /* —— Leaderboard —— */
@@ -817,34 +799,6 @@ h3 {
   box-shadow: 0 2px 0 rgba(255, 255, 255, 0.25);
 }
 
-/* —— Countdown —— */
-.relic--countdown {
-  --relic-size: min(440px, 62vw, 52vh);
-}
-
-.countdown-num {
-  animation: countdown-pop 1s ease-out both;
-}
-
-@keyframes countdown-pop {
-  0% {
-    transform: scale(1.7);
-    opacity: 0;
-  }
-  18% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  80% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(0.9);
-    opacity: 0.4;
-  }
-}
-
 /* —— HUD —— */
 .hud__score {
   position: relative;
@@ -855,31 +809,6 @@ h3 {
 
 .hud__score-value {
   letter-spacing: 0.06em;
-}
-
-.hud__plus {
-  position: absolute;
-  left: 100%;
-  top: 0;
-  margin-left: 12px;
-  color: var(--accent);
-  white-space: nowrap;
-  animation: plus-float 1.2s ease-out forwards;
-}
-
-@keyframes plus-float {
-  0% {
-    transform: translateY(8px);
-    opacity: 0;
-  }
-  15% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-28px);
-    opacity: 0;
-  }
 }
 
 .hearts {
@@ -971,34 +900,7 @@ h3 {
   }
 }
 
-.hit-flash {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  pointer-events: none;
-  box-shadow: inset 0 0 140px rgba(255, 77, 109, 0.55);
-  animation: hit-flash 0.6s ease-out forwards;
-}
-
-@keyframes hit-flash {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-
 /* —— Timer & status —— */
-.timer-value.is-low {
-  color: var(--wrong);
-  animation: cursor-blink 0.5s steps(1) infinite;
-}
-
-.timer-bar__fill.is-low {
-  background: var(--wrong);
-  box-shadow: 0 0 16px rgba(255, 77, 109, 0.4);
-}
 
 .status.is-correct {
   color: var(--accent);
@@ -1062,94 +964,6 @@ h3 {
   75% {
     transform: translateX(6px);
   }
-}
-
-/* —— The band —— */
-.band {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  gap: 22px;
-  padding: 0 16px 6px;
-}
-
-/* The stage floor. */
-.band::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.band__member {
-  animation-delay: calc(var(--i) * -0.13s);
-}
-
-.band__sprite {
-  display: block;
-  width: 60px;
-  height: 125px;
-  image-rendering: pixelated;
-}
-
-.band--idle .band__member {
-  animation: band-bob 1.6s steps(1) infinite;
-}
-
-.band--rock .band__member {
-  animation: band-bob 0.5s steps(1) infinite;
-}
-
-.band--cheer .band__member {
-  animation: band-jump 0.7s ease-out infinite;
-  animation-delay: calc(var(--i) * 0.08s);
-}
-
-.band--flinch .band__member {
-  animation: band-flinch 0.4s steps(4);
-}
-
-@keyframes band-bob {
-  0% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-4px);
-  }
-}
-
-@keyframes band-jump {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  35% {
-    transform: translateY(-22px);
-  }
-  60% {
-    transform: translateY(0);
-  }
-}
-
-@keyframes band-flinch {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-4px) rotate(-4deg);
-  }
-  75% {
-    transform: translateX(4px) rotate(4deg);
-  }
-}
-
-.play-layout__band {
-  margin-top: 36px;
 }
 
 /* —— Game over / high scores —— */
@@ -1329,11 +1143,6 @@ h3 {
   .option-grid {
     grid-template-columns: 1fr;
   }
-
-  .band__sprite {
-    width: 32px;
-    height: 67px;
-  }
 }
 
 @media (max-width: 520px) {
@@ -1359,5 +1168,494 @@ h3 {
     padding: 6px 12px;
     border: 2px solid rgba(255, 255, 255, 0.35);
     background: var(--bg);
+  }
+}
+
+/* —— Arcade FX ——
+   Everything here moves in hard cuts (steps), never eases, so it reads like
+   sprite frames on an arcade board. The "slam" is the shared hit: big and
+   white with a colour split, overshoot small, bounce, settle. */
+.slam {
+  display: inline-block;
+  animation: fx-slam 0.32s steps(1, end) both;
+}
+
+.slam--sm {
+  animation-name: fx-slam-sm;
+  animation-duration: 0.24s;
+}
+
+/* The gentlest slam, for menu labels you scroll through often. */
+.slam--xs {
+  animation-name: fx-slam-xs;
+  animation-duration: 0.2s;
+}
+
+@keyframes fx-slam-xs {
+  0% {
+    transform: scale(1.25);
+    color: #fff;
+    text-shadow: -2px 0 0 #ff2a5a, 2px 0 0 #00e5ff;
+  }
+  50% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+.slam--late {
+  animation-delay: 0.14s;
+}
+
+@keyframes fx-slam {
+  0% {
+    transform: scale(2.6);
+    color: #fff;
+    text-shadow: -8px 0 0 #ff2a5a, 8px 0 0 #00e5ff;
+  }
+  25% {
+    transform: scale(0.78);
+    color: #fff;
+    text-shadow: -4px 0 0 #ff2a5a, 4px 0 0 #00e5ff;
+  }
+  50% {
+    transform: scale(1.14);
+  }
+  75%,
+  100% {
+    transform: none;
+  }
+}
+
+@keyframes fx-slam-sm {
+  0% {
+    transform: scale(1.7);
+    color: #fff;
+    text-shadow: -4px 0 0 #ff2a5a, 4px 0 0 #00e5ff;
+  }
+  33% {
+    transform: scale(0.88);
+  }
+  66%,
+  100% {
+    transform: none;
+  }
+}
+
+/* The title image: a milder scale (it's wide) and the colour split as
+   coloured shadows, since an image has no text colour to swap. */
+.slam--title {
+  animation-name: fx-slam-title;
+  animation-duration: 0.36s;
+}
+
+@keyframes fx-slam-title {
+  0% {
+    transform: scale(1.5);
+    filter: brightness(3) drop-shadow(-8px 0 0 #ff2a5a) drop-shadow(8px 0 0 #00e5ff);
+  }
+  25% {
+    transform: scale(0.9);
+    filter: brightness(2) drop-shadow(-4px 0 0 #ff2a5a) drop-shadow(4px 0 0 #00e5ff);
+  }
+  50% {
+    transform: scale(1.05);
+    filter: none;
+  }
+  75%,
+  100% {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* Screen shake: an A and a B copy so each new jolt restarts it. */
+.jolt--a {
+  animation: fx-shake-a var(--jolt-ms, 0.2s) steps(1, end) both;
+}
+
+.jolt--b {
+  animation: fx-shake-b var(--jolt-ms, 0.2s) steps(1, end) both;
+}
+
+.jolt--click { --amp: 7px; }
+.jolt--go { --amp: 14px; --jolt-ms: 0.3s; }
+.jolt--good { --amp: 4px; }
+.jolt--bad { --amp: 14px; --jolt-ms: 0.32s; }
+.jolt--tick { --amp: 5px; }
+.jolt--lock { --amp: 4px; --jolt-ms: 0.16s; }
+.jolt--title { --amp: 9px; --jolt-ms: 0.28s; }
+
+@keyframes fx-shake-a {
+  0% { transform: translate(calc(var(--amp) * -1), calc(var(--amp) * 0.6)); }
+  20% { transform: translate(var(--amp), calc(var(--amp) * -0.6)); }
+  40% { transform: translate(calc(var(--amp) * -0.6), calc(var(--amp) * 0.3)); }
+  60% { transform: translate(calc(var(--amp) * 0.3), calc(var(--amp) * -0.2)); }
+  80%, 100% { transform: none; }
+}
+
+@keyframes fx-shake-b {
+  0% { transform: translate(calc(var(--amp) * -1), calc(var(--amp) * 0.6)); }
+  20% { transform: translate(var(--amp), calc(var(--amp) * -0.6)); }
+  40% { transform: translate(calc(var(--amp) * -0.6), calc(var(--amp) * 0.3)); }
+  60% { transform: translate(calc(var(--amp) * 0.3), calc(var(--amp) * -0.2)); }
+  80%, 100% { transform: none; }
+}
+
+/* One hard flash frame, one dim frame, gone. */
+.fx-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0;
+  background: #fff;
+  animation: fx-flash 0.2s steps(1, end) both;
+}
+
+.fx-flash--click { --flash: 0.35; }
+.fx-flash--go { --flash: 0.7; }
+.fx-flash--good { --flash: 0.22; background: #bdf0ff; }
+.fx-flash--bad { --flash: 0.5; background: var(--wrong); animation-duration: 0.3s; }
+.fx-flash--tick { --flash: 0.16; background: var(--wrong); }
+.fx-flash--lock { --flash: 0.18; }
+.fx-flash--title { --flash: 0.4; }
+
+@keyframes fx-flash {
+  0% { opacity: var(--flash); }
+  34% { opacity: calc(var(--flash) * 0.4); }
+  67%, 100% { opacity: 0; }
+}
+
+@keyframes fx-blink {
+  50% { opacity: 0; }
+}
+
+/* —— Count-in —— */
+.countdown-ready {
+  margin: 0;
+  font-size: clamp(18px, 2.4vw, 28px);
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  animation: fx-blink 0.5s steps(1, end) infinite;
+}
+
+.sticks {
+  --stick-h: clamp(110px, 20vh, 170px);
+  position: relative;
+  width: calc(var(--stick-h) * 1.3);
+  height: var(--stick-h);
+}
+
+.sticks__stick {
+  position: absolute;
+  bottom: 0;
+  width: calc(var(--stick-h) * 6 / 64);
+  height: var(--stick-h);
+  transform-origin: 50% 100%;
+  filter: drop-shadow(3px 3px 0 rgba(0, 0, 0, 0.6));
+}
+
+.sticks__stick--l {
+  left: 12%;
+  animation: stick-l var(--beat) steps(1, end) both;
+}
+
+.sticks__stick--r {
+  right: 12%;
+  animation: stick-r var(--beat) steps(1, end) both;
+}
+
+/* Hit (tips crossed), recoil, then lift apart ready for the next click. */
+@keyframes stick-l {
+  0% { transform: rotate(26deg); }
+  12% { transform: rotate(30deg); }
+  24% { transform: rotate(20deg); }
+  45%, 100% { transform: rotate(6deg); }
+}
+
+@keyframes stick-r {
+  0% { transform: rotate(-26deg); }
+  12% { transform: rotate(-30deg); }
+  24% { transform: rotate(-20deg); }
+  45%, 100% { transform: rotate(-6deg); }
+}
+
+.sticks.is-go .sticks__stick--l {
+  animation-name: stick-l-go;
+}
+
+.sticks.is-go .sticks__stick--r {
+  animation-name: stick-r-go;
+}
+
+/* The downbeat: one last crack, then they fly outward. */
+@keyframes stick-l-go {
+  0% { transform: rotate(26deg); }
+  15% { transform: rotate(30deg); }
+  30%, 100% { transform: rotate(-38deg) translateY(-12px); }
+}
+
+@keyframes stick-r-go {
+  0% { transform: rotate(-26deg); }
+  15% { transform: rotate(-30deg); }
+  30%, 100% { transform: rotate(38deg) translateY(-12px); }
+}
+
+.sticks__spark {
+  position: absolute;
+  left: 50%;
+  top: 2%;
+  width: 54px;
+  height: 54px;
+  margin-left: -27px;
+  image-rendering: pixelated;
+  animation: spark 0.24s steps(1, end) both;
+}
+
+.sticks.is-go .sticks__spark {
+  animation-name: spark-go;
+  animation-duration: 0.4s;
+}
+
+@keyframes spark {
+  0% { transform: scale(1.4); opacity: 1; }
+  34% { transform: scale(0.8) rotate(45deg); opacity: 1; }
+  67%, 100% { opacity: 0; }
+}
+
+@keyframes spark-go {
+  0% { transform: scale(2); opacity: 1; }
+  25% { transform: scale(1.2) rotate(45deg); opacity: 1; }
+  50% { transform: scale(2.6); opacity: 1; }
+  75%, 100% { opacity: 0; }
+}
+
+.countdown-word {
+  font-family: var(--font-display);
+  font-size: clamp(90px, 15vw, 180px);
+  line-height: 1;
+  text-transform: uppercase;
+  color: var(--accent);
+  /* Hard extruded pixel shadow. */
+  text-shadow:
+    0 6px 0 #0078a8,
+    0 12px 0 #003a55,
+    0 18px 0 rgba(0, 0, 0, 0.55);
+}
+
+.countdown-word.is-go {
+  font-size: clamp(120px, 22vw, 240px);
+  animation:
+    fx-slam 0.32s steps(1, end) both,
+    fx-go 0.24s steps(1, end) infinite;
+}
+
+/* GO! cycles colour every couple of frames. */
+@keyframes fx-go {
+  0% { color: #fff; }
+  33% { color: #ffd84a; }
+  66% { color: var(--accent); }
+}
+
+/* Beat pips: two long (the slow clicks), four short. */
+.count-pips {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.pip {
+  width: 18px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.5);
+}
+
+.pip--long {
+  width: 44px;
+}
+
+.pip.is-lit {
+  background: var(--accent);
+}
+
+.pip.is-now {
+  background: #fff;
+}
+
+.pip.is-go {
+  animation: fx-go-bg 0.24s steps(1, end) infinite;
+}
+
+@keyframes fx-go-bg {
+  0% { background: #fff; }
+  33% { background: #ffd84a; }
+  66% { background: var(--accent); }
+}
+
+/* —— In-game pressure —— */
+.timer-value {
+  display: block;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.6);
+}
+
+/* Last three seconds: red, colour-split, blinking. */
+.timer-value.is-low {
+  color: var(--wrong);
+  text-shadow: -4px 0 0 #ff2a5a, 4px 0 0 #00e5ff, 0 5px 0 rgba(0, 0, 0, 0.6);
+}
+
+.timer-value.slam.is-low {
+  animation:
+    fx-slam 0.28s steps(1, end) both,
+    fx-blink 0.5s steps(1, end) 0.28s infinite;
+}
+
+/* Chunky segmented bar that drains a block at a time. */
+.timer-bar {
+  position: relative;
+  height: 20px;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.25);
+}
+
+.timer-bar__fill {
+  height: 100%;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+/* Gaps between the 20 segments, fixed to the bar so the fill drains past them. */
+.timer-bar::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 3px), #080a0e calc(5% - 3px) 5%);
+}
+
+.timer-bar__fill.is-mid {
+  background: #ffd84a;
+}
+
+.timer-bar__fill.is-low {
+  background: var(--wrong);
+  animation: fx-blink 0.25s steps(1, end) infinite;
+}
+
+.status {
+  display: inline-block;
+}
+
+.status.is-hurry {
+  color: var(--wrong);
+  letter-spacing: 0.2em;
+  animation: fx-blink 0.25s steps(1, end) infinite;
+}
+
+/* Red edges that throb in two hard steps while time runs out. */
+.danger {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 6px var(--wrong), inset 0 0 120px rgba(255, 42, 90, 0.45);
+  animation: fx-blink 0.5s steps(1, end) infinite;
+}
+
+/* NICE! / MISS! / TIME UP! slammed over the middle of the screen. */
+.verdict {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.verdict__text {
+  font-family: var(--font-display);
+  font-size: clamp(90px, 16vw, 190px);
+  line-height: 1;
+  text-transform: uppercase;
+  text-shadow:
+    0 6px 0 rgba(0, 0, 0, 0.5),
+    0 12px 0 rgba(0, 0, 0, 0.35);
+  -webkit-text-stroke: 3px #05070a;
+}
+
+/* Every verdict dims the board behind it, in two hard steps, so the text pops. */
+.verdict {
+  background: rgba(3, 4, 8, 0.78);
+  animation: fx-dim 0.12s steps(1, end) both;
+}
+
+@keyframes fx-dim {
+  0% {
+    background: rgba(3, 4, 8, 0.4);
+  }
+  50%,
+  100% {
+    background: rgba(3, 4, 8, 0.78);
+  }
+}
+
+.verdict.is-good .verdict__text {
+  color: var(--accent);
+}
+
+.verdict.is-bad .verdict__text {
+  color: var(--wrong);
+}
+
+.verdict__sub {
+  font-size: clamp(32px, 5vw, 56px);
+  color: #ffd84a;
+  text-shadow: 3px 3px 0 #000;
+}
+
+.hud__streak {
+  color: #ffd84a;
+  text-shadow: 3px 3px 0 #000;
+  white-space: nowrap;
+}
+
+/* The right answer strobes when it's revealed. */
+.guess-btn.is-correct {
+  animation: fx-correct 0.16s steps(1, end) 4;
+}
+
+@keyframes fx-correct {
+  50% {
+    background: #fff;
+    border-color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slam,
+  .slam--sm,
+  .jolt--a,
+  .jolt--b,
+  .fx-flash,
+  .sticks__stick,
+  .sticks__spark,
+  .countdown-word.is-go,
+  .pip.is-go,
+  .danger,
+  .timer-value.slam.is-low,
+  .timer-bar__fill.is-low,
+  .status.is-hurry,
+  .guess-btn.is-correct,
+  .verdict {
+    animation: none;
   }
 }

@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Song, GameSettings } from '../types';
 import { getRandomSongs, getDistractors } from '../utils/api';
-import { StrokesLogo } from './StrokesLogo';
-import { Band, BandMood } from './Band';
 import { PixelHeart } from './PixelHeart';
 import { PixelArrow } from './PixelArrow';
 import { ControlHints } from './ControlHints';
+import { sfx } from '../utils/sfx';
+import { useJolt } from './useJolt';
 
 interface GameProps {
   allSongs: Song[];
@@ -15,6 +15,44 @@ interface GameProps {
 }
 
 const FEEDBACK_MS = 1600;
+
+/** A Strokes-style count-in: two slow clicks, four fast, then the downbeat. */
+const COUNT_IN = [
+  { word: 'One', ms: 860 },
+  { word: 'Two', ms: 860 },
+  { word: 'One', ms: 430 },
+  { word: 'Two', ms: 430 },
+  { word: 'Three', ms: 430 },
+  { word: 'Four', ms: 430 },
+  { word: 'GO!', ms: 650 },
+];
+const GO_STEP = COUNT_IN.length - 1;
+
+/** A pixel drumstick, drawn tip-up. */
+const Drumstick: React.FC<{ className: string }> = ({ className }) => (
+  <svg className={className} viewBox="0 0 6 64" shapeRendering="crispEdges" aria-hidden>
+    <rect x="1" y="0" width="4" height="4" fill="#fff4dc" />
+    <rect x="2" y="4" width="2" height="3" fill="#e8c892" />
+    <rect x="1" y="7" width="4" height="38" fill="#e0b46e" />
+    <rect x="1" y="7" width="1" height="38" fill="#f6d9a2" />
+    <rect x="4" y="7" width="1" height="38" fill="#a8783e" />
+    <rect x="1" y="45" width="4" height="19" fill="#8a5a2c" />
+    <rect x="1" y="45" width="1" height="19" fill="#a8743c" />
+  </svg>
+);
+
+/** The pixel star where the sticks meet. */
+const Spark: React.FC = () => (
+  <svg className="sticks__spark" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden>
+    <rect x="4" y="0" width="1" height="9" fill="#ffd84a" />
+    <rect x="0" y="4" width="9" height="1" fill="#ffd84a" />
+    <rect x="3" y="3" width="3" height="3" fill="#fff" />
+    <rect x="1" y="1" width="1" height="1" fill="#fff" />
+    <rect x="7" y="1" width="1" height="1" fill="#fff" />
+    <rect x="1" y="7" width="1" height="1" fill="#fff" />
+    <rect x="7" y="7" width="1" height="1" fill="#fff" />
+  </svg>
+);
 
 export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onExit }) => {
   const [gameSongs, setGameSongs] = useState<Song[]>([]);
@@ -30,7 +68,9 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const [feedback, setFeedback] = useState<'correct' | 'wrong' | 'timeout' | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
-  const [startCountdown, setStartCountdown] = useState(3);
+  const [countStep, setCountStep] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const { bump, joltClass, flash } = useJolt();
   const [earnedPts, setEarnedPts] = useState(0);
   // Bumped on every lost life so the heart-break animation replays.
   const [hitCount, setHitCount] = useState(0);
@@ -67,13 +107,17 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
 
   useEffect(() => {
     if (gameState === 'countdown') {
-      if (startCountdown > 0) {
-        const timer = setTimeout(() => setStartCountdown((c) => c - 1), 1000);
-        return () => clearTimeout(timer);
-      }
-      setGameState('playing');
+      // Every stick click lands with a jolt; the downbeat hits hardest.
+      bump(countStep === GO_STEP ? 'go' : 'click');
+      // Sticks click on each count; GO! is silent so the song comes in clean.
+      if (countStep < GO_STEP) sfx('stick');
+      const timer = setTimeout(
+        () => (countStep < GO_STEP ? setCountStep((c) => c + 1) : setGameState('playing')),
+        COUNT_IN[countStep].ms,
+      );
+      return () => clearTimeout(timer);
     }
-  }, [gameState, startCountdown]);
+  }, [gameState, countStep, bump]);
 
   useEffect(() => {
     if (gameSongs.length > 0 && currentIndex < gameSongs.length) {
@@ -100,6 +144,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     // The ref also blocks a second guess landing before React re-renders.
     if (gameState !== 'playing' || guessedRef.current) return;
     guessedRef.current = true;
+    if (trackId !== -1) sfx('select');
 
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (audioRef.current) audioRef.current.pause();
@@ -119,12 +164,16 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
       finalScore += pts;
       setEarnedPts(pts);
       setScore(finalScore);
+      setStreak((n) => n + 1);
       setFeedback('correct');
+      bump('good');
     } else {
       nextLives -= 1;
       setLives(nextLives);
       setHitCount((n) => n + 1);
+      setStreak(0);
       setFeedback(trackId === -1 ? 'timeout' : 'wrong');
+      bump('bad');
     }
 
     timeoutRef.current = window.setTimeout(() => {
@@ -188,12 +237,18 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     };
   }, [gameState, currentIndex, gameSongs, settings.timePerSong]);
 
+  // Under pressure: the last three seconds each land with a red jolt.
+  useEffect(() => {
+    if (gameState === 'playing' && displayTime > 0 && displayTime <= 3 && startTimeRef.current) bump('tick');
+  }, [gameState, displayTime, bump]);
+
   // Arcade controls: arrows move around the 2×2 grid, Enter guesses,
   // 1–4 guess directly, Esc quits.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        sfx('back');
         onExit();
         return;
       }
@@ -202,9 +257,11 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
       const n = options.length;
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
         e.preventDefault();
+        sfx('move');
         setFocusIndex((i) => (i % 2 === 0 ? Math.min(i + 1, n - 1) : i - 1));
       } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
+        sfx('move');
         setFocusIndex((i) => (i + 2 < n ? i + 2 : i - 2 >= 0 ? i - 2 : i));
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -219,111 +276,171 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     return () => window.removeEventListener('keydown', onKey);
   }, [gameState, options, focusIndex, onExit]);
 
-  if (gameState === 'loading' || gameState === 'countdown') {
+  if (gameState === 'loading') {
     return (
       <div className="countdown-screen">
-        <StrokesLogo size="lg" className="relic--countdown" />
-        {gameState === 'countdown' ? (
-          <div key={startCountdown} className="countdown-num">
-            {startCountdown > 0 ? startCountdown : 'GO!'}
-          </div>
-        ) : (
-          <p className="ui-label ui-muted">Loading…</p>
-        )}
+        <p className="ui-label ui-muted">Loading…</p>
       </div>
+    );
+  }
+
+  if (gameState === 'countdown') {
+    const beat = COUNT_IN[countStep];
+    const isGo = countStep === GO_STEP;
+    // Overlays sit outside the shaking element: a transform on an ancestor
+    // would shrink their fixed positioning to that element.
+    return (
+      <>
+        {flash}
+        <div className={`countdown-screen ${joltClass}`}>
+          <p className="countdown-ready">Get ready</p>
+          <div
+            key={`sticks-${countStep}`}
+            className={`sticks ${isGo ? 'is-go' : ''}`}
+            style={{ '--beat': `${beat.ms}ms` } as React.CSSProperties}
+          >
+            <Drumstick className="sticks__stick sticks__stick--l" />
+            <Drumstick className="sticks__stick sticks__stick--r" />
+            <Spark />
+          </div>
+          <div key={countStep} className={`countdown-word slam ${isGo ? 'is-go' : ''}`}>
+            {beat.word}
+          </div>
+          <div className="count-pips" aria-hidden>
+            {COUNT_IN.slice(0, GO_STEP).map((b, i) => (
+              <span
+                key={i}
+                className={`pip ${b.ms > 500 ? 'pip--long' : ''} ${i <= countStep ? 'is-lit' : ''} ${i === countStep ? 'is-now' : ''} ${isGo ? 'is-go' : ''}`}
+              />
+            ))}
+          </div>
+        </div>
+      </>
     );
   }
 
   const currentSong = gameSongs[currentIndex];
   const lowTime = gameState === 'playing' && displayTime <= 3;
 
-  const mood: BandMood =
-    gameState === 'playing' ? 'rock' : feedback === 'correct' ? 'cheer' : feedback ? 'flinch' : 'idle';
-
-  let status: React.ReactNode = `Song ${currentIndex + 1} / ${gameSongs.length}`;
-  if (gameState === 'feedback') {
-    if (feedback === 'correct') status = <span className="status is-correct">Nice! +{earnedPts}</span>;
-    else if (feedback === 'timeout') status = <span className="status is-wrong">Time up!</span>;
-    else if (feedback === 'wrong') status = <span className="status is-wrong">Miss!</span>;
-  }
+  // Each new song slams its number in; low time swaps it for a warning.
+  const status = lowTime ? (
+    <span className="status is-hurry">Hurry!</span>
+  ) : (
+    <span key={currentIndex} className="status slam slam--sm">
+      Song {currentIndex + 1} / {gameSongs.length}
+    </span>
+  );
+  const verdict =
+    gameState === 'feedback' && feedback
+      ? feedback === 'correct'
+        ? { text: 'Nice!', sub: `+${earnedPts}`, cls: 'is-good' }
+        : {
+            text: feedback === 'timeout' ? 'Time up!' : 'Miss!',
+            sub: '',
+            cls: 'is-bad',
+          }
+      : null;
+  // The timer bar drains in chunks, one segment at a time.
+  const chunked = Math.ceil(progress / 5) * 5;
+  const barLevel = progress > 50 ? 'is-high' : progress > 25 ? 'is-mid' : 'is-low';
 
   return (
-    <div className="play-layout">
-      {hitCount > 0 && gameState === 'feedback' && feedback !== 'correct' && (
-        <div key={hitCount} className="hit-flash" aria-hidden />
+    <>
+      {flash}
+      {lowTime && <div className="danger" aria-hidden />}
+      {verdict && (
+        <div key={`verdict-${currentIndex}`} className={`verdict ${verdict.cls}`} aria-live="polite">
+          <span className="verdict__text slam">{verdict.text}</span>
+          {verdict.sub && <span className="verdict__sub slam slam--late">{verdict.sub}</span>}
+        </div>
       )}
-      <div className="hud">
-        <div className="hud__score">
-          <span className="ui-muted">Score</span>
-          <span className="hud__score-value">{String(score).padStart(6, '0')}</span>
-          {feedback === 'correct' && (
-            <span key={currentIndex} className="hud__plus">
-              +{earnedPts}
+      <div className={`play-layout ${joltClass}`}>
+        <div className="hud">
+          <div className="hud__score">
+            <span className="ui-muted">Score</span>
+            <span key={score} className={`hud__score-value ${score > 0 ? 'slam slam--sm' : ''}`}>
+              {String(score).padStart(6, '0')}
+            </span>
+          </div>
+          {streak >= 2 && (
+            <span key={streak} className="hud__streak slam">
+              {streak}x Streak
             </span>
           )}
+          <div className="hearts" aria-label={`${lives} lives left`}>
+            {Array.from({ length: settings.maxLives }, (_, i) => {
+              const full = i < lives;
+              const justLost = i === lives && hitCount > 0 && gameState === 'feedback' && feedback !== 'correct';
+              return (
+                <span key={i} className={`heart ${full ? 'is-full' : 'is-empty'}`}>
+                  <PixelHeart />
+                  {justLost && <PixelHeart key={hitCount} className="heart__break" />}
+                </span>
+              );
+            })}
+          </div>
         </div>
-        <div className="hearts" aria-label={`${lives} lives left`}>
-          {Array.from({ length: settings.maxLives }, (_, i) => {
-            const full = i < lives;
-            const justLost = i === lives && hitCount > 0 && gameState === 'feedback' && feedback !== 'correct';
+
+        <div className="timer-panel">
+          <div key={displayTime} className={`timer-value slam slam--sm ${lowTime ? 'is-low' : ''}`}>
+            {displayTime}
+          </div>
+          <div className="timer-bar">
+            <div className={`timer-bar__fill ${barLevel}`} style={{ width: `${chunked}%` }} />
+          </div>
+          <div className="timer-meta">{status}</div>
+        </div>
+
+        <div className="option-grid">
+          {options.map((song, i) => {
+            let cls = 'guess-btn';
+            if (gameState === 'playing' && i === focusIndex) cls += ' is-focused';
+            if (gameState === 'feedback' && song.trackId === currentSong.trackId) {
+              cls += ' is-correct';
+            } else if (selectedId === song.trackId && feedback === 'wrong') {
+              cls += ' is-wrong';
+            } else if (gameState === 'feedback') {
+              cls += ' is-out';
+            }
+
             return (
-              <span key={i} className={`heart ${full ? 'is-full' : 'is-empty'}`}>
-                <PixelHeart />
-                {justLost && <PixelHeart key={hitCount} className="heart__break" />}
-              </span>
+              <button
+                key={song.trackId}
+                type="button"
+                tabIndex={-1}
+                className={cls}
+                onMouseEnter={() => {
+                  if (gameState !== 'playing' || i === focusIndex) return;
+                  sfx('move');
+                  setFocusIndex(i);
+                }}
+                onClick={() => handleGuess(song.trackId)}
+                disabled={gameState !== 'playing'}
+              >
+                <PixelArrow />
+                <span className="guess-btn__label">{song.trackName}</span>
+              </button>
             );
           })}
         </div>
+
+        <audio ref={audioRef} />
+
+        <ControlHints
+          hints={[
+            { keys: ['←', '↑', '↓', '→'], label: 'Move' },
+            { keys: ['Enter'], label: 'Guess' },
+            {
+                keys: ['Esc'],
+                label: 'Quit',
+                onClick: () => {
+                  sfx('back');
+                  onExit();
+                },
+              },
+          ]}
+        />
       </div>
-
-      <div className="timer-panel">
-        <div className={`timer-value ${lowTime ? 'is-low' : ''}`}>{displayTime}</div>
-        <div className="timer-bar">
-          <div className={`timer-bar__fill ${lowTime ? 'is-low' : ''}`} style={{ width: `${progress}%` }} />
-        </div>
-        <div className="timer-meta">{status}</div>
-      </div>
-
-      <div className="option-grid">
-        {options.map((song, i) => {
-          let cls = 'guess-btn';
-          if (gameState === 'playing' && i === focusIndex) cls += ' is-focused';
-          if (gameState === 'feedback' && song.trackId === currentSong.trackId) {
-            cls += ' is-correct';
-          } else if (selectedId === song.trackId && feedback === 'wrong') {
-            cls += ' is-wrong';
-          } else if (gameState === 'feedback') {
-            cls += ' is-out';
-          }
-
-          return (
-            <button
-              key={song.trackId}
-              type="button"
-              tabIndex={-1}
-              className={cls}
-              onMouseEnter={() => gameState === 'playing' && setFocusIndex(i)}
-              onClick={() => handleGuess(song.trackId)}
-              disabled={gameState !== 'playing'}
-            >
-              <PixelArrow />
-              <span className="guess-btn__label">{song.trackName}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <Band mood={mood} className="play-layout__band" />
-
-      <audio ref={audioRef} />
-
-      <ControlHints
-        hints={[
-          { keys: ['←', '↑', '↓', '→'], label: 'Move' },
-          { keys: ['Enter'], label: 'Guess' },
-          { keys: ['Esc'], label: 'Quit', onClick: onExit },
-        ]}
-      />
-    </div>
+    </>
   );
 };

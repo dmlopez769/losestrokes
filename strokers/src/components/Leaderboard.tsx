@@ -3,6 +3,7 @@ import { ScoreEntry } from '../types';
 import { saveScore, getLeaderboard } from '../utils/storage';
 import { PixelArrow } from './PixelArrow';
 import { ControlHints, Hint } from './ControlHints';
+import { sfx } from '../utils/sfx';
 
 interface LeaderboardProps {
   /** Set when arriving from a finished game; unset when opened from the menu. */
@@ -38,8 +39,14 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
       ]
     : [{ label: 'Main menu', run: onClose }];
   const [menuFocus, setMenuFocus] = useState(0);
+  // Play again drops a coin; going back to the menu is a plain select.
+  const runItem = (i: number) => {
+    sfx(menu[i].label === 'Play again' ? 'coin' : 'select');
+    menu[i].run();
+  };
 
   const save = () => {
+    sfx('coin');
     const date = Date.now();
     saveScore({ name: initials.map((i) => LETTERS[i]).join(''), score: currentScore!, date });
     setScores(getLeaderboard());
@@ -54,23 +61,30 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
           setInitials((arr) => arr.map((v, i) => (i === slot ? (v + d + LETTERS.length) % LETTERS.length : v)));
         if (e.key === 'ArrowUp') {
           e.preventDefault();
+          sfx('move');
           shift(1);
         } else if (e.key === 'ArrowDown') {
           e.preventDefault();
+          sfx('move');
           shift(-1);
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
+          if (slot < 2) sfx('move');
           setSlot((s) => Math.min(2, s + 1));
         } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
           e.preventDefault();
+          if (slot > 0) sfx(e.key === 'Backspace' ? 'back' : 'move');
           setSlot((s) => Math.max(0, s - 1));
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          if (slot < 2) setSlot(slot + 1);
-          else save();
+          if (slot < 2) {
+            sfx('select');
+            setSlot(slot + 1);
+          } else save();
         } else if (/^[a-z]$/i.test(e.key)) {
           // Typing letters works too.
           e.preventDefault();
+          sfx('select');
           const idx = LETTERS.indexOf(e.key.toUpperCase());
           setInitials((arr) => arr.map((v, i) => (i === slot ? idx : v)));
           setSlot((s) => Math.min(2, s + 1));
@@ -80,12 +94,14 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
 
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
+        if (menu.length > 1) sfx('move');
         setMenuFocus((f) => (f + (e.key === 'ArrowDown' ? 1 : -1) + menu.length) % menu.length);
       } else if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
-        menu[menuFocus].run();
+        runItem(menuFocus);
       } else if (e.key === 'Escape' || e.key === 'Backspace') {
         e.preventDefault();
+        sfx('back');
         onClose();
       }
     };
@@ -102,7 +118,14 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
     : [
         { keys: ['↑', '↓'], label: 'Move' },
         { keys: ['Enter'], label: 'Select' },
-        { keys: ['Esc'], label: 'Menu', onClick: onClose },
+        {
+          keys: ['Esc'],
+          label: 'Menu',
+          onClick: () => {
+            sfx('back');
+            onClose();
+          },
+        },
       ];
 
   const rows = Array.from({ length: TABLE_SIZE }, (_, i) => scores[i]);
@@ -131,7 +154,10 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
                 type="button"
                 tabIndex={-1}
                 className={`initials__slot ${i === slot ? 'is-active' : ''}`}
-                onClick={() => setSlot(i)}
+                onClick={() => {
+                  if (i !== slot) sfx('move');
+                  setSlot(i);
+                }}
               >
                 <span className="initials__caret">▲</span>
                 <span className="initials__letter">{LETTERS[letterIdx]}</span>
@@ -174,8 +200,11 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
                 type="button"
                 tabIndex={-1}
                 className={`menu-item ${i === menuFocus ? 'is-active' : 'is-dim'}`}
-                onMouseEnter={() => setMenuFocus(i)}
-                onClick={m.run}
+                onMouseEnter={() => {
+                  if (i !== menuFocus) sfx('move');
+                  setMenuFocus(i);
+                }}
+                onClick={() => runItem(i)}
               >
                 <PixelArrow />
                 {m.label}
