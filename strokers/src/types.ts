@@ -14,6 +14,7 @@ export interface GameSettings {
 }
 
 export interface ScoreEntry {
+  id: string;
   name: string; // 3 chars
   score: number;
   date: number; // timestamp

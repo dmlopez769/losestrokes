@@ -1,6 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { ScoreEntry } from '../types';
-import { saveScore, getLeaderboard } from '../utils/storage';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Board,
+  SubmitResult,
+  TABLE_SIZE,
+  fetchBoard,
+  hasGlobalBoard,
+  makesLocalBoard,
+  submitScore,
+  subscribeToScores,
+} from '../utils/storage';
 import { PixelArrow } from './PixelArrow';
 import { ControlHints, Hint } from './ControlHints';
 import { sfx } from '../utils/sfx';
@@ -14,26 +22,51 @@ interface LeaderboardProps {
 }
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const TABLE_SIZE = 10;
-const ORDINALS = ['1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH', '10TH'];
 
 const pad = (n: number) => String(n).padStart(6, '0');
 
-function makesTheBoard(score: number, scores: ScoreEntry[]) {
-  if (score <= 0) return false;
-  return scores.length < TABLE_SIZE || score > scores[scores.length - 1].score;
+/** 1 → 1ST, 22 → 22ND, 113 → 113TH. */
+function ordinal(n: number) {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  const suffix = teen ? 'TH' : ['TH', 'ST', 'ND', 'RD'][n % 10] ?? 'TH';
+  return `${n}${suffix}`;
 }
 
 export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPlayAgain }) => {
   const fromGame = result !== undefined;
   const currentScore = result?.total;
   const cleared = result?.cleared;
-  // Only ranked runs can make the board.
-  const [scores, setScores] = useState<ScoreEntry[]>(getLeaderboard());
-  const [entering, setEntering] = useState(() => !!result?.ranked && makesTheBoard(result.total, getLeaderboard()));
+  // null while the first load is in flight.
+  const [board, setBoard] = useState<Board | null>(null);
+  // Only ranked runs can be saved. Every ranked score goes on the global board
+  // (you get your world rank); offline, only a local top-10 score is kept.
+  const [entering, setEntering] = useState(
+    () => !!result?.ranked && result.total > 0 && (hasGlobalBoard || makesLocalBoard(result.total)),
+  );
   const [initials, setInitials] = useState([0, 0, 0]); // indexes into LETTERS
   const [slot, setSlot] = useState(0);
-  const [savedDate, setSavedDate] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [mine, setMine] = useState<SubmitResult | null>(null);
+
+  // Guards async results landing after the screen has closed. Set in the
+  // effect (not just at init) because StrictMode mounts effects twice.
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const reload = useCallback(() => {
+    fetchBoard().then((b) => alive.current && setBoard(b));
+  }, []);
+
+  // Load the board, then keep it live: any new score anywhere refreshes it.
+  useEffect(() => {
+    reload();
+    return subscribeToScores(reload);
+  }, [reload]);
 
   const menu = fromGame
     ? [
@@ -48,18 +81,22 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
     menu[i].run();
   };
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     sfx('coin');
-    const date = Date.now();
-    saveScore({ name: initials.map((i) => LETTERS[i]).join(''), score: currentScore!, date });
-    setScores(getLeaderboard());
-    setSavedDate(date);
+    setSaving(true);
+    const res = await submitScore(initials.map((i) => LETTERS[i]).join(''), currentScore!);
+    if (!alive.current) return;
+    setMine(res);
+    setSaving(false);
     setEntering(false);
+    reload();
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (entering) {
+        if (saving) return;
         const shift = (d: number) =>
           setInitials((arr) => arr.map((v, i) => (i === slot ? (v + d + LETTERS.length) % LETTERS.length : v)));
         if (e.key === 'ArrowUp') {
@@ -131,7 +168,17 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
         },
       ];
 
+  const scores = board?.scores ?? [];
   const rows = Array.from({ length: TABLE_SIZE }, (_, i) => scores[i]);
+  // Your score sits below the table when it didn't make the top 10.
+  const mineBelow = mine && !scores.some((s) => s.id === mine.entry.id) && mine.rank > TABLE_SIZE ? mine : null;
+  const boardNote = !board
+    ? 'Loading…'
+    : board.source === 'global'
+      ? 'World rankings · live'
+      : hasGlobalBoard
+        ? 'Offline · scores on this device'
+        : null;
 
   return (
     <div className="arcade-screen">
@@ -164,7 +211,9 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
 
       {entering ? (
         <div className="initials">
-          <p className="ui-label initials__prompt">New high score! Enter your initials</p>
+          <p className="ui-label initials__prompt">
+            {hasGlobalBoard ? 'Enter your initials for the world rankings' : 'New high score! Enter your initials'}
+          </p>
           <div className="initials__slots">
             {initials.map((letterIdx, i) => (
               <button
@@ -183,12 +232,22 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
               </button>
             ))}
           </div>
-          <button type="button" className="arcade-btn is-hot" onClick={save}>
-            OK
+          <button type="button" className="arcade-btn is-hot" onClick={save} disabled={saving}>
+            {saving ? 'Saving…' : 'OK'}
           </button>
         </div>
       ) : (
         <>
+          {mine && (
+            <p className="ui-label lb-mine">
+              {mine.error
+                ? 'Offline · saved on this device'
+                : mine.source === 'global'
+                  ? `You placed ${ordinal(mine.rank)} in the world!`
+                  : `You placed ${ordinal(mine.rank)}`}
+            </p>
+          )}
+          {boardNote && !mine?.error && <p className="ui-label ui-muted lb-note">{boardNote}</p>}
           <table className="lb-table">
             <thead>
               <tr>
@@ -201,13 +260,20 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
               {rows.map((entry, i) => (
                 <tr
                   key={i}
-                  className={`${entry && entry.date === savedDate ? 'is-highlight' : ''} ${i < 3 ? `is-top is-top-${i + 1}` : ''}`}
+                  className={`${entry && entry.id === mine?.entry.id ? 'is-highlight' : ''} ${i < 3 ? `is-top is-top-${i + 1}` : ''}`}
                 >
-                  <td>{ORDINALS[i]}</td>
+                  <td>{ordinal(i + 1)}</td>
                   <td>{entry ? pad(entry.score) : '------'}</td>
                   <td>{entry ? entry.name : '---'}</td>
                 </tr>
               ))}
+              {mineBelow && (
+                <tr className="is-highlight lb-table__mine">
+                  <td>{ordinal(mineBelow.rank)}</td>
+                  <td>{pad(mineBelow.entry.score)}</td>
+                  <td>{mineBelow.entry.name}</td>
+                </tr>
+              )}
             </tbody>
           </table>
 

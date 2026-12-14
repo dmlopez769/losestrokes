@@ -1046,6 +1046,20 @@ h3 {
   color: #ffd84a;
 }
 
+.lb-mine {
+  color: var(--accent);
+}
+
+.lb-note {
+  font-size: clamp(14px, 1.8vw, 20px);
+  margin-bottom: -10px;
+}
+
+/* Your own rank, shown below the top 10 when you didn't make it. */
+.lb-table__mine td {
+  border-top: 2px dashed var(--muted);
+}
+
 .unranked-note {
   font-size: clamp(14px, 1.8vw, 20px);
 }

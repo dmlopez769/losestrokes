@@ -2,6 +2,19 @@
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
 
+## Global leaderboard (Supabase)
+
+Ranked scores go to a shared, live leaderboard hosted on [Supabase](https://supabase.com). Without it the game still works, with a leaderboard kept in each browser.
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. In the dashboard open **SQL Editor**, paste in [`supabase/schema.sql`](supabase/schema.sql) and run it. It creates the `scores` table, its rules (3 letters A–Z, a maximum possible score, a blocklist of initials, at most 5 submissions per minute per IP, insert and read only) and turns on live updates.
+3. Copy `.env.example` to `.env.local` and fill in your project URL and anon (publishable) key from **Project Settings → API**.
+4. Restart `npm start`. The leaderboard shows **World rankings · live** when it's connected.
+
+When you deploy, set the same two `REACT_APP_SUPABASE_*` variables in your host's settings: Create React App reads them at build time.
+
+To remove a score, delete its row in the dashboard's **Table Editor**.
+
 ## Available Scripts
 
 In the project directory, you can run:
