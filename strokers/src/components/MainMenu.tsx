@@ -10,7 +10,10 @@ import { useJolt } from './useJolt';
 interface MainMenuProps {
   settings: GameSettings;
   onSettingsChange: (settings: GameSettings) => void;
-  onStart: () => void;
+  /** Starts a ranked game on the fixed ranked settings. */
+  onStartRanked: () => void;
+  /** Starts an unranked game on the settings picked here. */
+  onStartCustom: () => void;
   onViewLeaderboard: () => void;
 }
 
@@ -30,11 +33,17 @@ const ROWS: RowDef[] = [
 const BUTTON_STEP = ROWS.length;
 
 type MenuScreen = 'home' | 'settings';
-type HomeFocus = 'start' | 'leaderboard';
+type HomeFocus = 'ranked' | 'custom' | 'leaderboard';
+const HOME_ITEMS: HomeFocus[] = ['ranked', 'custom', 'leaderboard'];
+const HOME_LABELS: Record<HomeFocus, string> = {
+  ranked: 'Insert Coin (Ranked)',
+  custom: 'Free Play (Custom)',
+  leaderboard: 'Leaderboard',
+};
 
-export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, onStart, onViewLeaderboard }) => {
+export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, onStartRanked, onStartCustom, onViewLeaderboard }) => {
   const [screen, setScreenState] = useState<MenuScreen>('home');
-  const [homeFocus, setHomeFocus] = useState<HomeFocus>('start');
+  const [homeFocus, setHomeFocus] = useState<HomeFocus>('ranked');
   // Settings are picked one row at a time: rows before `step` are locked in,
   // the row at `step` is being picked, rows after it are still dim.
   const [step, setStepState] = useState(0);
@@ -69,6 +78,17 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
     },
   };
 
+  const runHome = (item: HomeFocus) => {
+    if (item === 'ranked') {
+      sfx('coin');
+      onStartRanked();
+    } else if (item === 'custom') openSettings();
+    else {
+      sfx('select');
+      onViewLeaderboard();
+    }
+  };
+
   const openSettings = () => {
     sfx('coin');
     setStep(0);
@@ -97,14 +117,11 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
           e.preventDefault();
           sfx('move');
-          setHomeFocus((f) => (f === 'start' ? 'leaderboard' : 'start'));
+          const d = e.key === 'ArrowDown' ? 1 : -1;
+          setHomeFocus((f) => HOME_ITEMS[(HOME_ITEMS.indexOf(f) + d + HOME_ITEMS.length) % HOME_ITEMS.length]);
         } else if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          if (homeFocus === 'start') openSettings();
-          else {
-            sfx('select');
-            onViewLeaderboard();
-          }
+          runHome(homeFocus);
         }
         return;
       }
@@ -124,7 +141,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           sfx('coin');
-          onStart();
+          onStartCustom();
         }
         return;
       }
@@ -149,7 +166,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screen, homeFocus, step, settings, onSettingsChange, onStart, onViewLeaderboard]);
+  }, [screen, homeFocus, step, settings, onSettingsChange, onStartRanked, onStartCustom, onViewLeaderboard]);
 
   // Keyed by screen so returning home remounts it and replays the slam.
   const title = (
@@ -170,33 +187,21 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
         <GameShell logoSpinKey="s" className={joltClass}>
           {title}
           <div className="menu-stack">
-            <button
-              type="button"
-              className={`menu-item ${homeFocus === 'start' ? 'is-active' : 'is-dim'}`}
-              onMouseEnter={() => {
-                if (homeFocus !== 'start') sfx('move');
-                setHomeFocus('start');
-              }}
-              onClick={openSettings}
-            >
-              <PixelArrow />
-              <FocusLabel active={homeFocus === 'start'}>Insert Coin (Start)</FocusLabel>
-            </button>
-            <button
-              type="button"
-              className={`menu-item ${homeFocus === 'leaderboard' ? 'is-active' : 'is-dim'}`}
-              onMouseEnter={() => {
-                if (homeFocus !== 'leaderboard') sfx('move');
-                setHomeFocus('leaderboard');
-              }}
-              onClick={() => {
-                sfx('select');
-                onViewLeaderboard();
-              }}
-            >
-              <PixelArrow />
-              <FocusLabel active={homeFocus === 'leaderboard'}>Leaderboard</FocusLabel>
-            </button>
+            {HOME_ITEMS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`menu-item ${homeFocus === item ? 'is-active' : 'is-dim'}`}
+                onMouseEnter={() => {
+                  if (homeFocus !== item) sfx('move');
+                  setHomeFocus(item);
+                }}
+                onClick={() => runHome(item)}
+              >
+                <PixelArrow />
+                <FocusLabel active={homeFocus === item}>{HOME_LABELS[item]}</FocusLabel>
+              </button>
+            ))}
           </div>
           <ControlHints
             hints={[{ keys: ['↑', '↓'], label: 'Move' }, { keys: ['Enter'], label: 'Select' }, crowdHint]}
@@ -239,7 +244,7 @@ export const MainMenu: React.FC<MainMenuProps> = ({ settings, onSettingsChange, 
               className={`arcade-btn arcade-btn--wide ${step === BUTTON_STEP ? 'is-hot' : ''}`}
               onClick={() => {
                 sfx('coin');
-                onStart();
+                onStartCustom();
               }}
             >
               Start

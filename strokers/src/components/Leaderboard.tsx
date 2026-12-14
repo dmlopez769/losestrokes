@@ -4,11 +4,11 @@ import { saveScore, getLeaderboard } from '../utils/storage';
 import { PixelArrow } from './PixelArrow';
 import { ControlHints, Hint } from './ControlHints';
 import { sfx } from '../utils/sfx';
+import { RunResult } from '../utils/scoring';
 
 interface LeaderboardProps {
   /** Set when arriving from a finished game; unset when opened from the menu. */
-  currentScore?: number;
-  cleared?: boolean;
+  result?: RunResult;
   onClose: () => void;
   onPlayAgain: () => void;
 }
@@ -24,10 +24,13 @@ function makesTheBoard(score: number, scores: ScoreEntry[]) {
   return scores.length < TABLE_SIZE || score > scores[scores.length - 1].score;
 }
 
-export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared, onClose, onPlayAgain }) => {
-  const fromGame = currentScore !== undefined;
+export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPlayAgain }) => {
+  const fromGame = result !== undefined;
+  const currentScore = result?.total;
+  const cleared = result?.cleared;
+  // Only ranked runs can make the board.
   const [scores, setScores] = useState<ScoreEntry[]>(getLeaderboard());
-  const [entering, setEntering] = useState(() => fromGame && makesTheBoard(currentScore!, getLeaderboard()));
+  const [entering, setEntering] = useState(() => !!result?.ranked && makesTheBoard(result.total, getLeaderboard()));
   const [initials, setInitials] = useState([0, 0, 0]); // indexes into LETTERS
   const [slot, setSlot] = useState(0);
   const [savedDate, setSavedDate] = useState<number | null>(null);
@@ -135,10 +138,25 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ currentScore, cleared,
       {fromGame ? (
         <>
           <h1 className={`arcade-title ${cleared ? 'is-clear' : ''}`}>{cleared ? 'All Clear!' : 'Game Over'}</h1>
+          {result!.bonuses.length > 0 && (
+            <dl className="score-breakdown">
+              <div className="score-breakdown__row">
+                <dt className="ui-muted">Songs</dt>
+                <dd>{result!.base}</dd>
+              </div>
+              {result!.bonuses.map((b) => (
+                <div key={b.label} className="score-breakdown__row slam slam--xs">
+                  <dt className="ui-muted">{b.label}</dt>
+                  <dd className="score-breakdown__bonus">+{b.pts}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <div className="final-score">
             <span className="ui-muted">Score</span>
             <span className="final-score__value">{pad(currentScore!)}</span>
           </div>
+          {!result!.ranked && <p className="ui-label ui-muted unranked-note">Free play · not ranked</p>}
         </>
       ) : (
         <h1 className="arcade-title is-scores">High Scores</h1>

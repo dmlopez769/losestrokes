@@ -6,11 +6,12 @@ import { PixelArrow } from './PixelArrow';
 import { ControlHints } from './ControlHints';
 import { sfx } from '../utils/sfx';
 import { useJolt } from './useJolt';
+import { RunResult, comboMultiplier, finishRun, formatMultiplier, speedPoints } from '../utils/scoring';
 
 interface GameProps {
   allSongs: Song[];
   settings: GameSettings;
-  onGameOver: (score: number, cleared: boolean) => void;
+  onGameOver: (result: RunResult) => void;
   onExit: () => void;
 }
 
@@ -72,6 +73,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const [streak, setStreak] = useState(0);
   const { bump, joltClass, flash } = useJolt();
   const [earnedPts, setEarnedPts] = useState(0);
+  const [earnedMult, setEarnedMult] = useState(1);
   // Bumped on every lost life so the heart-break animation replays.
   const [hitCount, setHitCount] = useState(0);
 
@@ -84,6 +86,8 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const progressRef = useRef(100);
   const timeoutRef = useRef<number | null>(null);
   const guessedRef = useRef(false);
+  const streakRef = useRef(0);
+  const missesRef = useRef(0);
 
   useEffect(() => {
     livesRef.current = lives;
@@ -133,6 +137,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
       setSelectedId(null);
       setFocusIndex(0);
       setEarnedPts(0);
+      setEarnedMult(1);
       guessedRef.current = false;
 
       startTimeRef.current = null;
@@ -159,28 +164,36 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     let nextLives = livesRef.current;
 
     if (isCorrect) {
-      const timeBonus = Math.floor((progressRef.current / 100) * settings.timePerSong * 10);
-      const pts = timeBonus + 100;
+      // Scored on reaction time from when the song started, times the combo.
+      const elapsed = startTimeRef.current ? Date.now() - startTimeRef.current : 0;
+      streakRef.current += 1;
+      const mult = comboMultiplier(streakRef.current);
+      const pts = Math.round(speedPoints(elapsed) * mult);
       finalScore += pts;
       setEarnedPts(pts);
+      setEarnedMult(mult);
       setScore(finalScore);
-      setStreak((n) => n + 1);
+      setStreak(streakRef.current);
       setFeedback('correct');
       bump('good');
     } else {
       nextLives -= 1;
       setLives(nextLives);
       setHitCount((n) => n + 1);
+      streakRef.current = 0;
+      missesRef.current += 1;
       setStreak(0);
       setFeedback(trackId === -1 ? 'timeout' : 'wrong');
       bump('bad');
     }
 
     timeoutRef.current = window.setTimeout(() => {
+      const end = (cleared: boolean) =>
+        onGameOver(finishRun(finalScore, { cleared, livesLeft: nextLives, misses: missesRef.current, settings }));
       if (!isCorrect && nextLives <= 0) {
-        onGameOver(finalScore, false);
+        end(false);
       } else if (currentIndex >= gameSongs.length - 1) {
-        onGameOver(finalScore, true);
+        end(true);
       } else {
         setCurrentIndex((i) => i + 1);
         setGameState('playing');
@@ -333,7 +346,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const verdict =
     gameState === 'feedback' && feedback
       ? feedback === 'correct'
-        ? { text: 'Nice!', sub: `+${earnedPts}`, cls: 'is-good' }
+        ? { text: 'Nice!', sub: `+${earnedPts}${earnedMult > 1 ? ` ${formatMultiplier(earnedMult)}` : ''}`, cls: 'is-good' }
         : {
             text: feedback === 'timeout' ? 'Time up!' : 'Miss!',
             sub: '',
@@ -364,7 +377,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
           </div>
           {streak >= 2 && (
             <span key={streak} className="hud__streak slam">
-              {streak}x Streak
+              {streak}x Streak {formatMultiplier(comboMultiplier(streak))}
             </span>
           )}
           <div className="hearts" aria-label={`${lives} lives left`}>

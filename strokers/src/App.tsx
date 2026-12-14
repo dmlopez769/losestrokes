@@ -5,6 +5,7 @@ import { Leaderboard } from './components/Leaderboard';
 import { GameSettings, GameState, Song } from './types';
 import { fetchSongs } from './utils/api';
 import { crowd } from './utils/crowd';
+import { RANKED_SETTINGS, RunResult } from './utils/scoring';
 
 const DEFAULT_SETTINGS: GameSettings = {
   songCount: 5,
@@ -14,10 +15,13 @@ const DEFAULT_SETTINGS: GameSettings = {
 
 function App() {
   const [view, setView] = useState<GameState>('menu');
+  // Custom (free play) settings; ranked games always use RANKED_SETTINGS.
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
+  const [ranked, setRanked] = useState(true);
   const [allSongs, setAllSongs] = useState<Song[]>([]);
-  const [lastScore, setLastScore] = useState<number | undefined>(undefined);
-  const [cleared, setCleared] = useState(false);
+  const [lastResult, setLastResult] = useState<RunResult | undefined>(undefined);
+  // Remounts the game on Play again so a fresh run starts.
+  const [runId, setRunId] = useState(0);
 
   // Preload songs on mount
   useEffect(() => {
@@ -40,17 +44,18 @@ function App() {
     crowd.setActive(view !== 'playing');
   }, [view]);
 
-  const handleStartGame = () => {
+  const handleStartGame = (asRanked: boolean) => {
     if (allSongs.length === 0) {
       alert('Loading songs... please wait a moment.');
       return;
     }
+    setRanked(asRanked);
+    setRunId((n) => n + 1);
     setView('playing');
   };
 
-  const handleGameOver = (score: number, didClear: boolean) => {
-    setLastScore(score);
-    setCleared(didClear);
+  const handleGameOver = (result: RunResult) => {
+    setLastResult(result);
     setView('leaderboard');
   };
 
@@ -61,27 +66,28 @@ function App() {
         <MainMenu
           settings={settings}
           onSettingsChange={setSettings}
-          onStart={handleStartGame}
+          onStartRanked={() => handleStartGame(true)}
+          onStartCustom={() => handleStartGame(false)}
           onViewLeaderboard={() => {
-            setLastScore(undefined);
+            setLastResult(undefined);
             setView('leaderboard');
           }}
         />
       )}
       {view === 'playing' && (
         <Game
+          key={runId}
           allSongs={allSongs}
-          settings={settings}
+          settings={ranked ? RANKED_SETTINGS : settings}
           onGameOver={handleGameOver}
           onExit={() => setView('menu')}
         />
       )}
       {view === 'leaderboard' && (
         <Leaderboard
-          currentScore={lastScore}
-          cleared={cleared}
+          result={lastResult}
           onClose={() => setView('menu')}
-          onPlayAgain={handleStartGame}
+          onPlayAgain={() => handleStartGame(ranked)}
         />
       )}
     </>

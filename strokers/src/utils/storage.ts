@@ -1,6 +1,7 @@
 import { ScoreEntry } from '../types';
 
-const STORAGE_KEY = 'the_strokes_game_leaderboard';
+// v2: the points system changed, so old scores aren't comparable.
+const STORAGE_KEY = 'the_strokes_game_leaderboard_v2';
 
 export const getLeaderboard = (): ScoreEntry[] => {
     const data = localStorage.getItem(STORAGE_KEY);
