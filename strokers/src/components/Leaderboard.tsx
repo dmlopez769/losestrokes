@@ -180,11 +180,80 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
         ? 'Offline · scores on this device'
         : null;
 
+  const table = (
+    <table className="lb-table">
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Score</th>
+          <th>Name</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((entry, i) => (
+          <tr
+            key={i}
+            className={`${entry && entry.id === mine?.entry.id ? 'is-highlight' : ''} ${i < 3 ? `is-top is-top-${i + 1}` : ''}`}
+          >
+            <td>{ordinal(i + 1)}</td>
+            <td>{entry ? pad(entry.score) : '------'}</td>
+            <td>{entry ? entry.name : '---'}</td>
+          </tr>
+        ))}
+        {mineBelow && (
+          <tr className="is-highlight lb-table__mine">
+            <td>{ordinal(mineBelow.rank)}</td>
+            <td>{pad(mineBelow.entry.score)}</td>
+            <td>{mineBelow.entry.name}</td>
+          </tr>
+        )}
+      </tbody>
+    </table>
+  );
+
+  const note = boardNote && !mine?.error && <p className="ui-label ui-muted lb-note">{boardNote}</p>;
+
+  const menuList = (
+    <div className="menu-stack menu-stack--center">
+      {menu.map((m, i) => (
+        <button
+          key={m.label}
+          type="button"
+          tabIndex={-1}
+          className={`menu-item ${i === menuFocus ? 'is-active' : 'is-dim'}`}
+          onMouseEnter={() => {
+            if (i !== menuFocus) sfx('move');
+            setMenuFocus(i);
+          }}
+          onClick={() => runItem(i)}
+        >
+          <PixelArrow />
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // Opened from the main menu: just the board.
+  if (!fromGame) {
+    return (
+      <div className="arcade-screen">
+        <h1 className="arcade-title is-scores">High Scores</h1>
+        {note}
+        {table}
+        {menuList}
+        <ControlHints hints={hints} />
+      </div>
+    );
+  }
+
+  // After a game: your run on the left, the board on the right.
   return (
-    <div className="arcade-screen">
-      {fromGame ? (
-        <>
-          <h1 className={`arcade-title ${cleared ? 'is-clear' : ''}`}>{cleared ? 'All Clear!' : 'Game Over'}</h1>
+    <div className="arcade-screen arcade-screen--result">
+      <h1 className={`arcade-title ${cleared ? 'is-clear' : ''}`}>{cleared ? 'All Clear!' : 'Game Over'}</h1>
+
+      <div className="result-layout">
+        <section className="result-panel" aria-label="Your run">
           {result!.bonuses.length > 0 && (
             <dl className="score-breakdown">
               <div className="score-breakdown__row">
@@ -204,99 +273,53 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
             <span className="final-score__value">{pad(currentScore!)}</span>
           </div>
           {!result!.ranked && <p className="ui-label ui-muted unranked-note">Free play · not ranked</p>}
-        </>
-      ) : (
-        <h1 className="arcade-title is-scores">High Scores</h1>
-      )}
 
-      {entering ? (
-        <div className="initials">
-          <p className="ui-label initials__prompt">
-            {hasGlobalBoard ? 'Enter your initials for the world rankings' : 'New high score! Enter your initials'}
-          </p>
-          <div className="initials__slots">
-            {initials.map((letterIdx, i) => (
-              <button
-                key={i}
-                type="button"
-                tabIndex={-1}
-                className={`initials__slot ${i === slot ? 'is-active' : ''}`}
-                onClick={() => {
-                  if (i !== slot) sfx('move');
-                  setSlot(i);
-                }}
-              >
-                <span className="initials__caret">▲</span>
-                <span className="initials__letter">{LETTERS[letterIdx]}</span>
-                <span className="initials__caret">▼</span>
+          {entering ? (
+            <div className="initials">
+              <p className="ui-label initials__prompt">Enter your initials</p>
+              <div className="initials__slots">
+                {initials.map((letterIdx, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    tabIndex={-1}
+                    className={`initials__slot ${i === slot ? 'is-active' : ''}`}
+                    onClick={() => {
+                      if (i !== slot) sfx('move');
+                      setSlot(i);
+                    }}
+                  >
+                    <span className="initials__caret">▲</span>
+                    <span className="initials__letter">{LETTERS[letterIdx]}</span>
+                    <span className="initials__caret">▼</span>
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="arcade-btn is-hot" onClick={save} disabled={saving}>
+                {saving ? 'Saving…' : 'OK'}
               </button>
-            ))}
-          </div>
-          <button type="button" className="arcade-btn is-hot" onClick={save} disabled={saving}>
-            {saving ? 'Saving…' : 'OK'}
-          </button>
-        </div>
-      ) : (
-        <>
-          {mine && (
-            <p className="ui-label lb-mine">
-              {mine.error
-                ? 'Offline · saved on this device'
-                : mine.source === 'global'
-                  ? `You placed ${ordinal(mine.rank)} in the world!`
-                  : `You placed ${ordinal(mine.rank)}`}
-            </p>
-          )}
-          {boardNote && !mine?.error && <p className="ui-label ui-muted lb-note">{boardNote}</p>}
-          <table className="lb-table">
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Score</th>
-                <th>Name</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((entry, i) => (
-                <tr
-                  key={i}
-                  className={`${entry && entry.id === mine?.entry.id ? 'is-highlight' : ''} ${i < 3 ? `is-top is-top-${i + 1}` : ''}`}
-                >
-                  <td>{ordinal(i + 1)}</td>
-                  <td>{entry ? pad(entry.score) : '------'}</td>
-                  <td>{entry ? entry.name : '---'}</td>
-                </tr>
-              ))}
-              {mineBelow && (
-                <tr className="is-highlight lb-table__mine">
-                  <td>{ordinal(mineBelow.rank)}</td>
-                  <td>{pad(mineBelow.entry.score)}</td>
-                  <td>{mineBelow.entry.name}</td>
-                </tr>
+            </div>
+          ) : (
+            <>
+              {mine && (
+                <p className="ui-label lb-mine">
+                  {mine.error
+                    ? 'Offline · saved on this device'
+                    : mine.source === 'global'
+                      ? `You placed ${ordinal(mine.rank)} in the world!`
+                      : `You placed ${ordinal(mine.rank)}`}
+                </p>
               )}
-            </tbody>
-          </table>
+              {menuList}
+            </>
+          )}
+        </section>
 
-          <div className="menu-stack menu-stack--center">
-            {menu.map((m, i) => (
-              <button
-                key={m.label}
-                type="button"
-                tabIndex={-1}
-                className={`menu-item ${i === menuFocus ? 'is-active' : 'is-dim'}`}
-                onMouseEnter={() => {
-                  if (i !== menuFocus) sfx('move');
-                  setMenuFocus(i);
-                }}
-                onClick={() => runItem(i)}
-              >
-                <PixelArrow />
-                {m.label}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+        <section className="board-panel" aria-label="High scores">
+          {note ?? <p className="ui-label ui-muted lb-note">High scores</p>}
+          {table}
+        </section>
+      </div>
 
       <ControlHints hints={hints} />
     </div>
