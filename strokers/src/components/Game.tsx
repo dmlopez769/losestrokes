@@ -76,6 +76,11 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const [earnedMult, setEarnedMult] = useState(1);
   // Bumped on every lost life so the heart-break animation replays.
   const [hitCount, setHitCount] = useState(0);
+  // 'blocked': the browser refused to start the song until a click or key
+  // press. 'failed': the song didn't load, so the round runs without it.
+  const [audioIssue, setAudioIssue] = useState<'blocked' | 'failed' | null>(null);
+  // Tries the current song again; must be called from a click or key press.
+  const retryAudioRef = useRef<(() => void) | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number | null>(null);
@@ -235,20 +240,57 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
       rafRef.current = requestAnimationFrame(tick);
     };
 
+    // A song that won't play must never freeze the round: the timer only
+    // starts on 'play', so either ask for a tap or start the round silently.
+    let cancelled = false;
+    const tryPlay = () =>
+      audio.play().catch((e: DOMException) => {
+        // AbortError: a newer load or a pause replaced this play; nothing to do.
+        if (cancelled || e.name === 'AbortError') return;
+        console.warn('Song failed to play', e);
+        if (e.name === 'NotAllowedError') {
+          setAudioIssue('blocked');
+        } else {
+          audio.removeEventListener('play', handlePlay);
+          setAudioIssue('failed');
+          handlePlay();
+        }
+      });
+
     if (gameState === 'playing' && gameSongs[currentIndex]) {
+      setAudioIssue(null);
       audio.src = gameSongs[currentIndex].previewUrl;
       audio.addEventListener('play', handlePlay, { once: true });
-      audio.play().catch((e) => console.log('Audio play failed', e));
+      retryAudioRef.current = () => {
+        setAudioIssue(null);
+        tryPlay();
+      };
+      tryPlay();
     } else {
       audio.pause();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     }
 
     return () => {
+      cancelled = true;
+      retryAudioRef.current = null;
       audio.removeEventListener('play', handlePlay);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
   }, [gameState, currentIndex, gameSongs, settings.timePerSong]);
+
+  // While the song is blocked, any key but Esc starts it instead of guessing.
+  useEffect(() => {
+    if (audioIssue !== 'blocked') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      retryAudioRef.current?.();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [audioIssue]);
 
   // Under pressure: the last three seconds each land with a red jolt.
   useEffect(() => {
@@ -338,6 +380,8 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   // Each new song slams its number in; low time swaps it for a warning.
   const status = lowTime ? (
     <span className="status is-hurry">Hurry!</span>
+  ) : audioIssue === 'failed' && gameState === 'playing' ? (
+    <span className="status is-hurry">Song didn't load</span>
   ) : (
     <span key={currentIndex} className="status slam slam--sm">
       Song {currentIndex + 1} / {gameSongs.length}
@@ -361,6 +405,12 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     <>
       {flash}
       {lowTime && <div className="danger" aria-hidden />}
+      {audioIssue === 'blocked' && gameState === 'playing' && (
+        <button type="button" className="tap-to-play" onClick={() => retryAudioRef.current?.()}>
+          <span className="tap-to-play__text slam">Tap to play</span>
+          <span className="tap-to-play__sub">Your browser paused the music. Click or press any key.</span>
+        </button>
+      )}
       {verdict && (
         <div key={`verdict-${currentIndex}`} className={`verdict ${verdict.cls}`} aria-live="polite">
           <span className="verdict__text slam">{verdict.text}</span>

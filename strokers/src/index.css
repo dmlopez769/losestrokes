@@ -1723,6 +1723,41 @@ h3 {
   -webkit-text-stroke: 3px #05070a;
 }
 
+/* Shown when the browser blocks the song: one click or key starts it. */
+.tap-to-play {
+  position: fixed;
+  inset: 0;
+  z-index: 56;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: var(--page-pad);
+  border: 0;
+  background: rgba(3, 4, 8, 0.85);
+  color: var(--text);
+  font-family: var(--font-ui);
+  text-align: center;
+  cursor: pointer;
+}
+
+.tap-to-play__text {
+  font-family: var(--font-display);
+  font-size: clamp(44px, 9vw, 120px);
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 6px 0 rgba(0, 0, 0, 0.5);
+  -webkit-text-stroke: 3px #05070a;
+}
+
+.tap-to-play__sub {
+  font-size: clamp(16px, 2vw, 22px);
+  color: var(--muted);
+}
+
 /* Every verdict dims the board behind it, in two hard steps, so the text pops. */
 .verdict {
   background: rgba(3, 4, 8, 0.78);
