@@ -1,4 +1,4 @@
-import { GameSettings } from '../types';
+import { GameSettings, RunAnswer } from '../types';
 
 /** The one fixed ruleset the leaderboard ranks. Custom settings play unranked. */
 export const RANKED_SETTINGS: GameSettings = {
@@ -51,6 +51,12 @@ export interface RunResult {
   total: number;
   cleared: boolean;
   ranked: boolean;
+  /**
+   * Set for a ranked run the server dealt: its id and the answer log. The server
+   * replays these to work out the score itself (supabase/functions/_shared/rules.ts
+   * mirrors this file's formulas: keep them in step).
+   */
+  proof?: { runId: string; answers: RunAnswer[] };
 }
 
 export function finishRun(

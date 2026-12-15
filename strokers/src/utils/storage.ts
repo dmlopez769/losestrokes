@@ -1,10 +1,15 @@
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { ScoreEntry } from '../types';
+import { createClient, FunctionsHttpError, SupabaseClient } from '@supabase/supabase-js';
+import { DealtRun, ScoreEntry } from '../types';
+import { RunResult } from './scoring';
 
 /**
  * The high-score table. Scores go to the global Supabase leaderboard when it's
  * configured (REACT_APP_SUPABASE_URL / REACT_APP_SUPABASE_ANON_KEY) and
  * reachable; otherwise they fall back to this browser's localStorage.
+ *
+ * Ranked scores can't be written to the database directly. A ranked run is
+ * dealt by the start-run Edge Function, and submit-score replays its answers
+ * to work out and save the score (see supabase/functions).
  */
 
 export const TABLE_SIZE = 10;
@@ -95,31 +100,44 @@ export interface SubmitResult {
   error?: string;
 }
 
-export async function submitScore(name: string, score: number): Promise<SubmitResult> {
-  if (supabase) {
-    const { data, error } = await supabase
-      .from('scores')
-      .insert({ name, score })
-      .select('id, name, score, created_at')
-      .single();
-    if (!error && data) {
-      const entry = fromRow(data as ScoreRow);
-      // Rank = everyone strictly ahead, plus earlier ties, plus one.
-      const [ahead, earlierTies] = await Promise.all([
-        supabase.from('scores').select('id', { count: 'exact', head: true }).gt('score', score),
-        supabase
-          .from('scores')
-          .select('id', { count: 'exact', head: true })
-          .eq('score', score)
-          .lt('created_at', data.created_at),
-      ]);
-      const rank = (ahead.count ?? 0) + (earlierTies.count ?? 0) + 1;
-      return { entry, rank, source: 'global' };
-    }
-    console.warn('Could not save score globally, saving locally', error);
-    return { ...saveLocal(name, score), error: error?.message ?? 'Could not reach the leaderboard' };
+/** The message an Edge Function sent back with its error, if any. */
+async function functionError(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const body = await error.context.json();
+      if (body?.error) return body.error;
+    } catch {}
   }
-  return saveLocal(name, score);
+  return 'Could not reach the leaderboard';
+}
+
+/**
+ * Asks the server to deal a ranked run. Null when there's no global board or
+ * it can't be reached: the run is then played on local songs and saved locally.
+ */
+export async function startRankedRun(): Promise<DealtRun | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.functions.invoke<DealtRun>('start-run', { method: 'POST' });
+  if (!error && data?.runId && Array.isArray(data.rounds)) return data;
+  console.warn('Could not start a ranked run online, playing offline', await functionError(error));
+  return null;
+}
+
+export async function submitScore(name: string, result: RunResult): Promise<SubmitResult> {
+  if (supabase && result.proof) {
+    const { data, error } = await supabase.functions.invoke<{ entry: ScoreRow; rank: number }>('submit-score', {
+      body: { runId: result.proof.runId, name, answers: result.proof.answers },
+    });
+    if (!error && data?.entry) return { entry: fromRow(data.entry), rank: data.rank, source: 'global' };
+    const message = await functionError(error);
+    console.warn('Could not save score globally, saving locally', message);
+    return { ...saveLocal(name, result.total), error: message };
+  }
+  if (supabase) {
+    // The run was played offline, so the server has nothing to check it against.
+    return { ...saveLocal(name, result.total), error: 'Played offline' };
+  }
+  return saveLocal(name, result.total);
 }
 
 /** Calls `onChange` whenever someone, anywhere, posts a new score. Returns an unsubscribe. */

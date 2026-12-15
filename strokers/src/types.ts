@@ -21,3 +21,21 @@ export interface ScoreEntry {
 }
 
 export type GameState = 'menu' | 'playing' | 'gameover' | 'leaderboard';
+
+/** One round of a ranked run, as the server dealt it. `options` includes `song`. */
+export interface DealtRound {
+  song: Song;
+  options: Song[];
+}
+
+/** A ranked run dealt by the start-run Edge Function. */
+export interface DealtRun {
+  runId: string;
+  rounds: DealtRound[];
+}
+
+/** One answer in a run's log: the track picked (-1 = time ran out) and how long it took. */
+export interface RunAnswer {
+  choice: number;
+  ms: number;
+}

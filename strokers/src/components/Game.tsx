@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Song, GameSettings } from '../types';
+import { Song, GameSettings, DealtRun, RunAnswer } from '../types';
 import { getRandomSongs, getDistractors } from '../utils/api';
 import { PixelHeart } from './PixelHeart';
 import { PixelArrow } from './PixelArrow';
@@ -11,6 +11,11 @@ import { RunResult, comboMultiplier, finishRun, formatMultiplier, speedPoints } 
 interface GameProps {
   allSongs: Song[];
   settings: GameSettings;
+  /**
+   * A ranked run the server dealt, 'dealing' while it's on its way, or null to
+   * pick songs here (free play, or a ranked run played offline).
+   */
+  deal: DealtRun | null | 'dealing';
   onGameOver: (result: RunResult) => void;
   onExit: () => void;
 }
@@ -55,7 +60,8 @@ const Spark: React.FC = () => (
   </svg>
 );
 
-export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onExit }) => {
+export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver, onExit }) => {
+  const dealt = deal === 'dealing' ? null : deal;
   const [gameSongs, setGameSongs] = useState<Song[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -93,6 +99,8 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   const guessedRef = useRef(false);
   const streakRef = useRef(0);
   const missesRef = useRef(0);
+  // Every answer, for the server to replay a ranked run.
+  const answersRef = useRef<RunAnswer[]>([]);
 
   useEffect(() => {
     livesRef.current = lives;
@@ -106,13 +114,18 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
     if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
   }, []);
 
+
   useEffect(() => {
-    if (allSongs.length > 0) {
+    if (deal === 'dealing') return;
+    if (deal) {
+      setGameSongs(deal.rounds.map((r) => r.song));
+      setGameState('countdown');
+    } else if (allSongs.length > 0) {
       const selected = getRandomSongs(allSongs, settings.songCount);
       setGameSongs(selected);
       setGameState('countdown');
     }
-  }, [allSongs, settings.songCount]);
+  }, [deal, allSongs, settings.songCount]);
 
   useEffect(() => {
     if (gameState === 'countdown') {
@@ -131,8 +144,9 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
   useEffect(() => {
     if (gameSongs.length > 0 && currentIndex < gameSongs.length) {
       const current = gameSongs[currentIndex];
-      const distractors = getDistractors(allSongs, current, 3);
-      const allOptions = [...distractors, current].sort(() => 0.5 - Math.random());
+      const allOptions = dealt
+        ? dealt.rounds[currentIndex].options
+        : [...getDistractors(allSongs, current, 3), current].sort(() => 0.5 - Math.random());
       setOptions(allOptions);
 
       setDisplayTime(settings.timePerSong);
@@ -148,7 +162,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
       startTimeRef.current = null;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     }
-  }, [currentIndex, gameSongs, allSongs, settings.timePerSong]);
+  }, [currentIndex, gameSongs, allSongs, dealt, settings.timePerSong]);
 
   const handleGuess = (trackId: number) => {
     // The ref also blocks a second guess landing before React re-renders.
@@ -167,10 +181,13 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
 
     let finalScore = scoreRef.current;
     let nextLives = livesRef.current;
+    // Reaction time from when the song started, in whole ms: the server scores
+    // the same number, so its total matches the one shown here.
+    const elapsed = startTimeRef.current ? Date.now() - startTimeRef.current : 0;
+    answersRef.current.push({ choice: trackId, ms: elapsed });
 
     if (isCorrect) {
-      // Scored on reaction time from when the song started, times the combo.
-      const elapsed = startTimeRef.current ? Date.now() - startTimeRef.current : 0;
+      // Scored on reaction time, times the combo.
       streakRef.current += 1;
       const mult = comboMultiplier(streakRef.current);
       const pts = Math.round(speedPoints(elapsed) * mult);
@@ -194,7 +211,10 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, onGameOver, onEx
 
     timeoutRef.current = window.setTimeout(() => {
       const end = (cleared: boolean) =>
-        onGameOver(finishRun(finalScore, { cleared, livesLeft: nextLives, misses: missesRef.current, settings }));
+        onGameOver({
+          ...finishRun(finalScore, { cleared, livesLeft: nextLives, misses: missesRef.current, settings }),
+          proof: dealt ? { runId: dealt.runId, answers: answersRef.current } : undefined,
+        });
       if (!isCorrect && nextLives <= 0) {
         end(false);
       } else if (currentIndex >= gameSongs.length - 1) {

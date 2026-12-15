@@ -85,7 +85,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
     if (saving) return;
     sfx('coin');
     setSaving(true);
-    const res = await submitScore(initials.map((i) => LETTERS[i]).join(''), currentScore!);
+    const res = await submitScore(initials.map((i) => LETTERS[i]).join(''), result!);
     if (!alive.current) return;
     setMine(res);
     setSaving(false);
@@ -304,7 +304,7 @@ export const Leaderboard: React.FC<LeaderboardProps> = ({ result, onClose, onPla
               {mine && (
                 <p className="ui-label lb-mine">
                   {mine.error
-                    ? 'Offline · saved on this device'
+                    ? `${mine.error} · saved on this device`
                     : mine.source === 'global'
                       ? `You placed ${ordinal(mine.rank)} in the world!`
                       : `You placed ${ordinal(mine.rank)}`}

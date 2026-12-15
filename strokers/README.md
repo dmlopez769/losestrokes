@@ -7,13 +7,31 @@ This project was bootstrapped with [Create React App](https://github.com/faceboo
 Ranked scores go to a shared, live leaderboard hosted on [Supabase](https://supabase.com). Without it the game still works, with a leaderboard kept in each browser.
 
 1. Create a free project at [supabase.com](https://supabase.com).
-2. In the dashboard open **SQL Editor**, paste in [`supabase/schema.sql`](supabase/schema.sql) and run it. It creates the `scores` table, its rules (3 letters A–Z, a maximum possible score, a blocklist of initials, at most 5 submissions per minute per IP, insert and read only) and turns on live updates.
-3. Copy `.env.example` to `.env.local` and fill in your project URL and anon (publishable) key from **Project Settings → API**.
-4. Restart `npm start`. The leaderboard shows **World rankings · live** when it's connected.
+2. In the dashboard open **SQL Editor**, paste in [`supabase/schema.sql`](supabase/schema.sql) and run it. It creates the `scores` table and its rules (3 letters A–Z, a maximum possible score, a blocklist of initials, read-only for players), the private `runs` table, and turns on live updates.
+3. Deploy the two Edge Functions (needs the [Supabase CLI](https://supabase.com/docs/guides/cli)):
+
+   ```bash
+   supabase login
+   supabase link --project-ref <your-project-ref>
+   supabase functions deploy start-run --no-verify-jwt
+   supabase functions deploy submit-score --no-verify-jwt
+   ```
+
+4. Copy `.env.example` to `.env.local` and fill in your project URL and anon (publishable) key from **Project Settings → API**.
+5. Restart `npm start`. The leaderboard shows **World rankings · live** when it's connected.
 
 When you deploy, set the same two `REACT_APP_SUPABASE_*` variables in your host's settings: Create React App reads them at build time.
 
 To remove a score, delete its row in the dashboard's **Table Editor**.
+
+### How scores are verified
+
+Players can read the leaderboard but can't write to it. Every ranked score goes through two [Edge Functions](supabase/functions):
+
+- **`start-run`** deals the run: it picks the 10 songs and the four options for each, stores the right answers in the private `runs` table, and limits how often one IP can start runs.
+- **`submit-score`** takes the run id, the initials and the log of answers (which song was picked, and how many ms it took). It accepts each run once, replays the log against the stored answers with the same scoring rules as the game ([`_shared/rules.ts`](supabase/functions/_shared/rules.ts)), checks that the claimed times fit the real time the run took, and saves the score it worked out. The browser never sends a score.
+
+If the functions can't be reached, ranked runs are played offline and saved on that device only. The scoring rules live in both `src/utils/scoring.ts` and `supabase/functions/_shared/rules.ts`: change them together. Run the rules' tests with `deno test supabase/functions/_shared`.
 
 ## Available Scripts
 

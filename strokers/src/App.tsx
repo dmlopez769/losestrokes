@@ -1,11 +1,12 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MainMenu } from './components/MainMenu';
 import { Game } from './components/Game';
 import { Leaderboard } from './components/Leaderboard';
-import { GameSettings, GameState, Song } from './types';
+import { DealtRun, GameSettings, GameState, Song } from './types';
 import { fetchSongs } from './utils/api';
 import { crowd } from './utils/crowd';
 import { RANKED_SETTINGS, RunResult } from './utils/scoring';
+import { hasGlobalBoard, startRankedRun } from './utils/storage';
 
 const DEFAULT_SETTINGS: GameSettings = {
   songCount: 5,
@@ -22,6 +23,8 @@ function App() {
   const [lastResult, setLastResult] = useState<RunResult | undefined>(undefined);
   // Remounts the game on Play again so a fresh run starts.
   const [runId, setRunId] = useState(0);
+  // The server's deal for a ranked run (see Game's `deal` prop).
+  const [deal, setDeal] = useState<DealtRun | null | 'dealing'>(null);
 
   // Preload songs on mount
   useEffect(() => {
@@ -44,6 +47,9 @@ function App() {
     crowd.setActive(view !== 'playing');
   }, [view]);
 
+  const latestRun = useRef(0);
+  latestRun.current = runId;
+
   const handleStartGame = (asRanked: boolean) => {
     if (allSongs.length === 0) {
       alert('Loading songs... please wait a moment.');
@@ -52,6 +58,16 @@ function App() {
     setRanked(asRanked);
     setRunId((n) => n + 1);
     setView('playing');
+    if (asRanked && hasGlobalBoard) {
+      setDeal('dealing');
+      const run = runId + 1;
+      startRankedRun().then((d) => {
+        // Ignore a deal that lands after this run was quit or replaced.
+        if (latestRun.current === run) setDeal(d);
+      });
+    } else {
+      setDeal(null);
+    }
   };
 
   const handleGameOver = (result: RunResult) => {
@@ -79,6 +95,7 @@ function App() {
           key={runId}
           allSongs={allSongs}
           settings={ranked ? RANKED_SETTINGS : settings}
+          deal={deal}
           onGameOver={handleGameOver}
           onExit={() => setView('menu')}
         />

@@ -30,40 +30,31 @@ $$;
 alter table public.scores drop constraint if exists scores_name_clean;
 alter table public.scores add constraint scores_name_clean check (public.scores_name_allowed(name));
 
--- Rate limiting: a hash of each submitter's IP, kept in its own table that players
--- can't read (RLS on, no policies), so it never shows up in queries or live updates.
-create table if not exists public.score_submissions (
-  ip_hash text not null,
-  created_at timestamptz not null default now()
+-- Ranked runs, dealt by the start-run Edge Function. Each keeps the right answers
+-- for its rounds, so submit-score can replay the run and work out the score itself.
+-- Players can't read or write this table (RLS on, no policies, no grants): only the
+-- functions, with the service role, can.
+create table if not exists public.runs (
+  id uuid primary key default gen_random_uuid(),
+  ip_hash text,
+  rounds jsonb not null,
+  created_at timestamptz not null default now(),
+  submitted_at timestamptz
 );
-create index if not exists score_submissions_idx on public.score_submissions (ip_hash, created_at);
-alter table public.score_submissions enable row level security;
-revoke all on public.score_submissions from anon, authenticated;
+create index if not exists runs_ip_idx on public.runs (ip_hash, created_at);
+alter table public.runs enable row level security;
+revoke all on public.runs from anon, authenticated;
+grant all on public.runs to service_role;
 
--- The timestamp is set here, never by the client, and each IP may submit at most
--- 5 scores a minute.
+-- Rate limiting now happens when a run is dealt (see start-run), so the old
+-- per-IP submissions table is gone.
+drop table if exists public.score_submissions;
+
+-- The timestamp is set here, never by whoever inserts.
 create or replace function public.scores_before_insert() returns trigger
-language plpgsql security definer set search_path = public as $$
-declare
-  headers json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json;
-  ip text := trim(split_part(coalesce(headers ->> 'x-forwarded-for', headers ->> 'x-real-ip', ''), ',', 1));
-  h text;
+language plpgsql as $$
 begin
   new.created_at := now();
-
-  if ip <> '' then
-    h := md5('wts-leaderboard:' || ip);
-    if (
-      select count(*) from public.score_submissions
-      where ip_hash = h and created_at > now() - interval '1 minute'
-    ) >= 5 then
-      raise exception 'Too many scores submitted, try again in a minute' using errcode = 'P0001';
-    end if;
-    insert into public.score_submissions (ip_hash) values (h);
-    -- Old entries are no use once they're out of the window.
-    delete from public.score_submissions where created_at < now() - interval '1 hour';
-  end if;
-
   return new;
 end
 $$;
@@ -72,20 +63,19 @@ drop trigger if exists scores_before_insert on public.scores;
 create trigger scores_before_insert before insert on public.scores
 for each row execute function public.scores_before_insert();
 
--- Row-level security: anyone may read and add scores; nobody may change or delete them
--- (you still can, from the dashboard).
+-- Row-level security: anyone may read scores. Nobody may add, change or delete them
+-- directly: new scores come only from the submit-score Edge Function, which verifies
+-- the run first. (You can still edit them from the dashboard.)
 alter table public.scores enable row level security;
 
 drop policy if exists "Scores are public" on public.scores;
 create policy "Scores are public" on public.scores for select to anon, authenticated using (true);
 
 drop policy if exists "Anyone can add a score" on public.scores;
-create policy "Anyone can add a score" on public.scores for insert to anon, authenticated with check (true);
 
--- Column grants: players can read every column but only fill in name and score.
 revoke all on public.scores from anon, authenticated;
 grant select (id, name, score, created_at) on public.scores to anon, authenticated;
-grant insert (name, score) on public.scores to anon, authenticated;
+grant all on public.scores to service_role;
 
 -- Live updates: broadcast new scores to everyone with the leaderboard open.
 do $$
