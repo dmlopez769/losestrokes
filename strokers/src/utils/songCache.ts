@@ -9,9 +9,9 @@ export class SongCache {
 
   /**
    * Downloads these previews, in order, four at a time. Resolves once each has
-   * downloaded or failed; `onDone` counts them off as they finish.
+   * downloaded or failed.
    */
-  preload(urls: string[], onDone?: () => void): Promise<void> {
+  preload(urls: string[]): Promise<void> {
     const queue = urls.filter((u) => !this.entries.has(u));
     // Register every URL now so get() can wait on any of them.
     const jobs = queue.map((u) => {
@@ -28,7 +28,7 @@ export class SongCache {
       }
     };
     for (let i = 0; i < 4; i++) worker();
-    return Promise.all(urls.map((u) => this.entries.get(u)!.promise.then(() => onDone?.()))).then(() => undefined);
+    return Promise.all(urls.map((u) => this.entries.get(u)!.promise)).then(() => undefined);
   }
 
   /**

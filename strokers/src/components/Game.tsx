@@ -22,8 +22,8 @@ interface GameProps {
 }
 
 const FEEDBACK_MS = 1600;
-/** The longest the game waits for its songs to download before starting. */
-const PRELOAD_CAP_MS = 12000;
+/** The longest the game waits for the first song to download before starting. */
+const PRELOAD_CAP_MS = 8000;
 
 /** A Strokes-style count-in: two slow clicks, four fast, then the downbeat. */
 const COUNT_IN = [
@@ -85,8 +85,6 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   const [earnedMult, setEarnedMult] = useState(1);
   // Bumped on every lost life so the heart-break animation replays.
   const [hitCount, setHitCount] = useState(0);
-  // Songs downloaded so far, for the loading screen.
-  const [preloaded, setPreloaded] = useState(0);
   // 'blocked': the browser refused to start the song until a click or key
   // press. 'failed': the song didn't load, so the round runs without it.
   const [audioIssue, setAudioIssue] = useState<'blocked' | 'failed' | null>(null);
@@ -94,7 +92,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   const retryAudioRef = useRef<(() => void) | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  // This run's songs, downloaded during the count-in so each starts instantly.
+  // This run's songs, downloaded ahead of their rounds so each starts instantly.
   const songCacheRef = useRef(new SongCache());
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
@@ -131,17 +129,20 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
     const songs = deal ? deal.rounds.map((r) => r.song) : allSongs.length > 0 ? getRandomSongs(allSongs, settings.songCount) : null;
     if (!songs) return;
     setGameSongs(songs);
-    // Download every song before the count-in, so none of them lags. A
+    // Download the first song on its own before the count-in, so it starts
+    // the moment its round does; the rest download during the count-in. A
     // download that hangs mustn't hold the game forever: after the cap, the
     // count-in starts and a round whose song isn't here yet streams it.
     let cancelled = false;
-    setPreloaded(0);
+    const cache = songCacheRef.current;
+    const urls = songs.map((s) => s.previewUrl);
+    const first = cache.preload(urls.slice(0, 1));
     const cap = new Promise((r) => window.setTimeout(r, PRELOAD_CAP_MS));
-    const loaded = songCacheRef.current.preload(
-      songs.map((s) => s.previewUrl),
-      () => !cancelled && setPreloaded((n) => n + 1),
-    );
-    Promise.race([loaded, cap]).then(() => !cancelled && setGameState('countdown'));
+    Promise.race([first, cap]).then(() => {
+      if (cancelled) return;
+      cache.preload(urls.slice(1));
+      setGameState('countdown');
+    });
     return () => {
       cancelled = true;
     };
@@ -379,9 +380,7 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   if (gameState === 'loading') {
     return (
       <div className="countdown-screen">
-        <p className="ui-label ui-muted">
-          {gameSongs.length > 0 ? `Loading songs ${Math.min(preloaded, gameSongs.length)}/${gameSongs.length}…` : 'Loading…'}
-        </p>
+        <p className="ui-label ui-muted">Loading…</p>
       </div>
     );
   }
