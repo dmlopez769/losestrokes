@@ -6,6 +6,7 @@ import { PixelArrow } from './PixelArrow';
 import { ControlHints } from './ControlHints';
 import { sfx } from '../utils/sfx';
 import { useJolt } from './useJolt';
+import { SongCache } from '../utils/songCache';
 import { RunResult, comboMultiplier, finishRun, formatMultiplier, speedPoints } from '../utils/scoring';
 
 interface GameProps {
@@ -21,6 +22,8 @@ interface GameProps {
 }
 
 const FEEDBACK_MS = 1600;
+/** The longest the game waits for its songs to download before starting. */
+const PRELOAD_CAP_MS = 12000;
 
 /** A Strokes-style count-in: two slow clicks, four fast, then the downbeat. */
 const COUNT_IN = [
@@ -82,6 +85,8 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   const [earnedMult, setEarnedMult] = useState(1);
   // Bumped on every lost life so the heart-break animation replays.
   const [hitCount, setHitCount] = useState(0);
+  // Songs downloaded so far, for the loading screen.
+  const [preloaded, setPreloaded] = useState(0);
   // 'blocked': the browser refused to start the song until a click or key
   // press. 'failed': the song didn't load, so the round runs without it.
   const [audioIssue, setAudioIssue] = useState<'blocked' | 'failed' | null>(null);
@@ -89,6 +94,8 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   const retryAudioRef = useRef<(() => void) | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  // This run's songs, downloaded during the count-in so each starts instantly.
+  const songCacheRef = useRef(new SongCache());
   const rafRef = useRef<number | null>(null);
   const startTimeRef = useRef<number | null>(null);
   const durationRef = useRef(settings.timePerSong * 1000);
@@ -110,21 +117,34 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
     scoreRef.current = score;
   }, [score]);
 
-  useEffect(() => () => {
-    if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+  useEffect(() => {
+    const songCache = songCacheRef.current;
+    return () => {
+      if (timeoutRef.current) window.clearTimeout(timeoutRef.current);
+      songCache.clear();
+    };
   }, []);
 
 
   useEffect(() => {
     if (deal === 'dealing') return;
-    if (deal) {
-      setGameSongs(deal.rounds.map((r) => r.song));
-      setGameState('countdown');
-    } else if (allSongs.length > 0) {
-      const selected = getRandomSongs(allSongs, settings.songCount);
-      setGameSongs(selected);
-      setGameState('countdown');
-    }
+    const songs = deal ? deal.rounds.map((r) => r.song) : allSongs.length > 0 ? getRandomSongs(allSongs, settings.songCount) : null;
+    if (!songs) return;
+    setGameSongs(songs);
+    // Download every song before the count-in, so none of them lags. A
+    // download that hangs mustn't hold the game forever: after the cap, the
+    // count-in starts and a round whose song isn't here yet streams it.
+    let cancelled = false;
+    setPreloaded(0);
+    const cap = new Promise((r) => window.setTimeout(r, PRELOAD_CAP_MS));
+    const loaded = songCacheRef.current.preload(
+      songs.map((s) => s.previewUrl),
+      () => !cancelled && setPreloaded((n) => n + 1),
+    );
+    Promise.race([loaded, cap]).then(() => !cancelled && setGameState('countdown'));
+    return () => {
+      cancelled = true;
+    };
   }, [deal, allSongs, settings.songCount]);
 
   useEffect(() => {
@@ -279,13 +299,18 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
 
     if (gameState === 'playing' && gameSongs[currentIndex]) {
       setAudioIssue(null);
-      audio.src = gameSongs[currentIndex].previewUrl;
       audio.addEventListener('play', handlePlay, { once: true });
       retryAudioRef.current = () => {
         setAudioIssue(null);
         tryPlay();
       };
-      tryPlay();
+      // Normally the song is already downloaded; if not, give it a moment
+      // before streaming it instead. The timer waits for 'play' either way.
+      songCacheRef.current.get(gameSongs[currentIndex].previewUrl, 1500).then((src) => {
+        if (cancelled) return;
+        audio.src = src;
+        tryPlay();
+      });
     } else {
       audio.pause();
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -354,7 +379,9 @@ export const Game: React.FC<GameProps> = ({ allSongs, settings, deal, onGameOver
   if (gameState === 'loading') {
     return (
       <div className="countdown-screen">
-        <p className="ui-label ui-muted">Loading…</p>
+        <p className="ui-label ui-muted">
+          {gameSongs.length > 0 ? `Loading songs ${Math.min(preloaded, gameSongs.length)}/${gameSongs.length}…` : 'Loading…'}
+        </p>
       </div>
     );
   }
